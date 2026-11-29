@@ -3,7 +3,9 @@
 
     python tools/pixellab.py solde
     python tools/pixellab.py devis archer
-    python tools/pixellab.py animer archer [garde tir …] [--refaire] [--essai]
+    python tools/pixellab.py animer archer [garde tir …] [--refaire] [--essai] [--appel lacher]
+    python tools/pixellab.py squelette archer
+    python tools/pixellab.py monter archer roulade garde
     python tools/pixellab.py sprite archer [--graine 7] [--essai]
 
 La clé du compte se lit dans la variable d'environnement PIXELLAB_SECRET, et nulle part ailleurs : elle n'est jamais
@@ -17,6 +19,11 @@ que Gautier choisit devient assets/personnages/<perso>/base.png. `--essai` montr
 <id>_relief.png (calculée ici, il faut Pillow). Une animation marquée « retour » finit sur la pose de départ.
 `devis <perso>` dit ce que coûteront le sprite et chaque animation, en générations, sans rien dépenser. Un lot plus
 cher que le solde n'est pas lancé.
+
+Avec l'abonnement (Tier 1), une animation peut être posée image par image (`"methode": "squelette"` dans la fiche) :
+`squelette <perso>` fait lire les articulations du sprite (squelette.json), tools/poses_<perso>.py écrit les poses de
+chaque image (poses.json), et `animer` les fait dessiner (animate-with-skeleton-v3 : 15 images au plus par appel,
+2 à 4 générations l'appel). C'est ce qui donne un arc vraiment levé ou une vraie roulade.
 """
 import argparse
 import base64
@@ -295,7 +302,207 @@ def bande(pngs, taille):
     return resultat
 
 
-def animer(perso, ids, refaire, essai):
+def prix_squelette(images):
+    """Une animation par squelette se paie au temps de calcul, donc au nombre d'images : 3 → 2, 8 → 3, 15 → 4."""
+    return 2 if images <= 3 else 3 if images <= 8 else 4
+
+
+def image_b64(chemin):
+    with open(chemin, "rb") as b:
+        return {"type": "base64", "base64": base64.b64encode(b.read()).decode("ascii"), "format": "png"}
+
+
+def squelette(perso, refaire):
+    """Fait lire à PixelLab le squelette du sprite de base (ses articulations, l'arme et la cape comprises) et le
+    range dans assets/personnages/<perso>/squelette.json : `rig` (les articulations) et `garde` (où elles sont sur
+    base.png). À relire à l'œil ensuite : une main mal placée se corrige à la main dans le fichier."""
+    f = fiche(perso)
+    dossier = os.path.join(RACINE, "assets", "personnages", perso)
+    sortie = os.path.join(dossier, "squelette.json")
+    if os.path.exists(sortie) and not refaire:
+        raise Erreur("%s existe déjà (corrigé à la main ?) : ajouter --refaire pour le relire." % os.path.relpath(sortie, RACINE))
+    avant = verifier_solde("le squelette de « %s »" % f["nom"], 1)
+    r = appel("POST", "/estimate-custom-skeleton", {
+        "images": [image_b64(os.path.join(dossier, "base.png"))], "description": f.get("apparence", ""),
+        "action": "fight", "direction": f.get("direction", "east"), "view": "side"})
+    reponse = attendre(r["background_job_id"])
+    lignes = ["{", "\t\"direction\": %s," % json.dumps(f.get("direction", "east")), "\t\"vue\": \"side\",",
+              "\t\"gabarit\": %s," % json.dumps("dog" if reponse.get("kind") == "four-legged" else "mannequin"), "\t\"rig\": ["]
+    lignes += ["\t\t%s%s" % (json.dumps(x), "," if i < len(reponse["rig"]) - 1 else "") for i, x in enumerate(reponse["rig"])]
+    lignes += ["\t],", "\t\"garde\": ["]
+    pose = reponse["frames"][0]
+    lignes += ["\t\t%s%s" % (json.dumps(x), "," if i < len(pose) - 1 else "") for i, x in enumerate(pose)]
+    lignes += ["\t]", "}"]
+    with io.open(sortie, "w", encoding="utf-8", newline="\n") as s:
+        s.write("\n".join(lignes) + "\n")
+    apres = solde()
+    print("%d articulations : %s. Coût : %s." % (len(reponse["rig"]), os.path.relpath(sortie, RACINE).replace(os.sep, "/"), cout(avant, apres)))
+
+
+def animer_par_squelette(perso, f, a, appels_voulus, essai):
+    """Une animation posée image par image (assets/personnages/<perso>/poses.json, écrit par tools/poses_<perso>.py) :
+    un ou plusieurs appels, chacun avec son apparence (une flèche encochée ou non, par exemple) et un squelette par
+    image. Les images de chaque appel sont gardées dans build/pixellab/ : refaire un appel ne refait pas les autres.
+    Rend la liste des images PNG de toute l'animation, ou None en essai."""
+    dossier = os.path.join(RACINE, "assets", "personnages", perso)
+    with io.open(os.path.join(dossier, "squelette.json"), encoding="utf-8") as s:
+        sq = json.load(s)
+    with io.open(os.path.join(dossier, "poses.json"), encoding="utf-8") as s:
+        appels = json.load(s).get(a["id"])
+    if not appels:
+        raise Erreur("Pas de poses pour « %s » dans poses.json (lancer tools/poses_%s.py)." % (a["id"], perso))
+    reserve = os.path.join(RACINE, "build", "pixellab", perso)
+    os.makedirs(reserve, exist_ok=True)
+    depart = image_b64(os.path.join(dossier, "base.png"))
+    toutes = []
+    for ap in appels:
+        garde = os.path.join(reserve, "%s.%s.json" % (a["id"], ap["nom"]))
+        poses = [[{"label": p[0], "x": p[1], "y": p[2], "z_index": p[3]} for p in image] for image in ap["images"]]
+        a_faire = (ap["nom"] in appels_voulus) if appels_voulus else True
+        if appels_voulus == [""] and not os.path.exists(garde):
+            raise Erreur("« %s », appel « %s » : pas d'images en réserve, il faut d'abord le faire dessiner." % (a["nom"], ap["nom"]))
+        if os.path.exists(garde) and not a_faire:
+            with io.open(garde, encoding="utf-8") as s:
+                toutes += [base64.b64decode(x) for x in json.load(s)]
+            print("  « %s », appel « %s » : repris de la réserve." % (a["nom"], ap["nom"]))
+            continue
+        corps = {
+            "description": f["apparence"] + ap.get("plus", ""), "action": ap["action"],
+            "direction": sq.get("direction", "east"), "view": sq.get("vue", "side"),
+            "first_frame": depart, "first_frame_keypoints": sq["garde"], "keypoints": poses, "rig": sq["rig"],
+            "template_id": sq.get("gabarit", "mannequin"), "no_background": True, "seed": int(a.get("graine", f.get("graine", 7))),
+        }
+        prix = prix_squelette(len(poses))
+        if essai:
+            print("« %s », appel « %s » : %d images, %d générations ; apparence : %s" % (
+                a["nom"], ap["nom"], len(poses), prix, corps["description"]))
+            continue
+        avant = verifier_solde("« %s », appel « %s » (%d images)" % (a["nom"], ap["nom"], len(poses)), prix)
+        r = appel("POST", "/animate-with-skeleton-v3", corps)
+        tache = r.get("background_job_id")
+        if not tache:
+            raise Erreur("Réponse inattendue : %s" % json.dumps(forme(r), ensure_ascii=False))
+        print("Animation lancée (%s)." % tache)
+        reponse = attendre(tache)
+        pngs = images(reponse)
+        if len(pngs) != len(poses):
+            raise Erreur("%d images reçues pour %d poses : %s" % (len(pngs), len(poses), json.dumps(forme(reponse), ensure_ascii=False)[:600]))
+        with io.open(garde, "w", encoding="utf-8") as s:
+            json.dump([base64.b64encode(x).decode("ascii") for x in pngs], s)
+        toutes += pngs
+        print("  « %s », appel « %s » : %d images. Solde après : %s." % (a["nom"], ap["nom"], len(pngs), texte_solde(solde())))
+    return None if essai else toutes
+
+
+def _png(image):
+    tampon = io.BytesIO()
+    image.save(tampon, "PNG")
+    return tampon.getvalue()
+
+
+def monter(pngs, montage):
+    """Le montage d'une animation : la liste des images à garder, dans l'ordre. Une entrée est le numéro d'une image
+    dessinée, ou {"image": numéro, "tourne": angle, "coupe": [x0, y0, x1, y1], "sol": y} pour la faire tourner d'un,
+    deux ou trois quarts de tour dans le sens des aiguilles (90, 180, 270 : sans perte en pixel art) ; `coupe` ne
+    garde que cette partie de l'image avant de tourner, `sol` est la ligne où la poser ; elle reste centrée au même
+    endroit. C'est ainsi qu'est faite la roulade : une boule dessinée proprement, qui tourne."""
+    from PIL import Image
+    quarts = {90: Image.ROTATE_270, 180: Image.ROTATE_180, 270: Image.ROTATE_90}
+    sortie = []
+    for entree in montage:
+        if isinstance(entree, int):
+            entree = {"image": entree}
+        numero, angle = int(entree["image"]), int(entree.get("tourne", 0))
+        if not 0 <= numero < len(pngs):
+            raise Erreur("Le montage demande l'image %d : il n'y en a que %d." % (numero, len(pngs)))
+        image = Image.open(io.BytesIO(pngs[numero])).convert("RGBA")
+        if angle:
+            if angle not in quarts:
+                raise Erreur("Le montage ne tourne que par quarts de tour (90, 180, 270), pas de %d." % angle)
+            if entree.get("coupe"):
+                partie = Image.new("RGBA", image.size, (0, 0, 0, 0))
+                boite = tuple(int(v) for v in entree["coupe"])
+                partie.paste(image.crop(boite), boite[:2])
+                image = partie
+            boite = image.getbbox()
+            corps = image.crop(boite).transpose(quarts[angle])
+            tournee = Image.new("RGBA", image.size, (0, 0, 0, 0))
+            x = (boite[0] + boite[2]) // 2 - corps.width // 2
+            sol = int(entree.get("sol", boite[3]))
+            tournee.alpha_composite(corps, (max(0, min(image.width - corps.width, x)), max(0, sol - corps.height)))
+            image = tournee
+        sortie.append(_png(image))
+    return sortie
+
+
+def _vert(p):
+    """Le vert de la capuche (vif ou sombre), par opposition au visage, au foulard et à l'ombre."""
+    r, g, b, a = p
+    return a > 127 and ((g > 60 and g > r + 15 and g > b + 15) or (max(r, g, b) >= 45 and g > r + 6 and g > b + 6))
+
+
+def stabiliser_visage(pngs, visage):
+    """PixelLab redessine le visage à chaque image, un peu différemment : dans une boucle lente (la garde), il
+    scintille. On garde donc le visage d'une seule image (`image`), celui qui est dans `boite` [x0, y0, x1, y1] et
+    qui n'est pas du vert de la capuche, et on le recolle sur toutes les autres, décalé comme la capuche a bougé."""
+    from PIL import Image
+    images = [Image.open(io.BytesIO(p)).convert("RGBA") for p in pngs]
+    modele = images[int(visage["image"])]
+    x0, y0, x1, y1 = [int(v) for v in visage["boite"]]
+    pm = modele.load()
+    masque = [(x, y) for y in range(y0, y1) for x in range(x0, x1) if pm[x, y][3] > 127 and not _vert(pm[x, y])]
+    reperes = [(x, y) for y in range(max(0, y0 - 8), min(modele.height, y1 + 5))
+               for x in range(max(0, x0 - 8), min(modele.width, x1 + 6)) if _vert(pm[x, y])]
+    sortie = []
+    for image in images:
+        px = image.load()
+        meilleur, ecart_min = (0, 0), None
+        for dy in range(-4, 5):
+            for dx in range(-4, 5):
+                ecart = 0
+                for x, y in reperes:
+                    u, v = x + dx, y + dy
+                    if 0 <= u < image.width and 0 <= v < image.height:
+                        a, b = pm[x, y], px[u, v]
+                        ecart += abs(a[0] - b[0]) + abs(a[1] - b[1]) + abs(a[2] - b[2]) + (255 if b[3] < 128 else 0)
+                    else:
+                        ecart += 765
+                if ecart_min is None or ecart < ecart_min:
+                    meilleur, ecart_min = (dx, dy), ecart
+        dx, dy = meilleur
+        for x, y in masque:
+            u, v = x + dx, y + dy
+            if 0 <= u < image.width and 0 <= v < image.height:
+                px[u, v] = pm[x, y]
+        sortie.append(_png(image))
+    return sortie
+
+
+def finir_animation(a, pngs):
+    """Le montage et la retouche du visage que la fiche demande pour cette animation."""
+    if a.get("montage"):
+        pngs = monter(pngs, a["montage"])
+    if a.get("visage"):
+        pngs = stabiliser_visage(pngs, a["visage"])
+    return pngs
+
+
+def ranger_animation(perso, f, a, pngs):
+    """Écrit la bande d'images d'une animation et sa carte de relief."""
+    from PIL import Image
+    dossier = os.path.join(RACINE, "assets", "personnages", perso)
+    sortie = os.path.join(dossier, "anim", a["id"] + ".png")
+    couleur = bande(pngs, f["taille"])
+    couleur.save(sortie)
+    l = int(f["taille"][0])
+    cartes = Image.new("RGBA", couleur.size, (128, 128, 255, 0))
+    for k in range(len(pngs)):
+        cartes.paste(relief(couleur.crop((k * l, 0, (k + 1) * l, couleur.size[1]))), (k * l, 0))
+    cartes.save(os.path.join(dossier, "anim", a["id"] + "_relief.png"))
+    print("  %d images : %s" % (len(pngs), os.path.relpath(sortie, RACINE).replace(os.sep, "/")))
+
+
+def animer(perso, ids, refaire, essai, appels_voulus=None):
     """Les animations d'un personnage, une par lot : le solde est lu avant chacune. La première image est base.png."""
     from PIL import Image
     f = fiche(perso)
@@ -316,6 +523,11 @@ def animer(perso, ids, refaire, essai):
         sortie = os.path.join(dossier, "anim", a["id"] + ".png")
         if os.path.exists(sortie) and not refaire and a["id"] not in ids:
             print("« %s » existe déjà : rien à faire." % a["nom"])
+            continue
+        if a.get("methode") == "squelette":
+            pngs = animer_par_squelette(perso, f, a, appels_voulus, essai)
+            if pngs:
+                ranger_animation(perso, f, a, finir_animation(a, pngs))
             continue
         corps = {"first_frame": depart, "action": a["action"], "frame_count": int(a["images"]), "no_background": True}
         if a.get("retour"):
@@ -367,6 +579,13 @@ def main():
     an.add_argument("ids", nargs="*", help="les animations à faire (par défaut : celles qui manquent)")
     an.add_argument("--refaire", action="store_true", help="refaire aussi celles qui existent")
     an.add_argument("--essai", action="store_true", help="montrer les demandes sans rien dépenser")
+    an.add_argument("--appel", action="append", default=[], help="pour une animation par squelette : ne refaire que cet appel")
+    mo = sous.add_parser("monter", help="refaire les bandes d'images depuis la réserve (montage, visage), sans rien dépenser")
+    mo.add_argument("perso")
+    mo.add_argument("ids", nargs="+")
+    sq = sous.add_parser("squelette", help="faire lire le squelette du sprite de base (1 génération)")
+    sq.add_argument("perso")
+    sq.add_argument("--refaire", action="store_true")
     a = p.parse_args()
     try:
         if a.commande == "solde":
@@ -374,7 +593,11 @@ def main():
         elif a.commande == "devis":
             devis(a.perso)
         elif a.commande == "animer":
-            animer(a.perso, a.ids, a.refaire, a.essai)
+            animer(a.perso, a.ids, a.refaire, a.essai, a.appel)
+        elif a.commande == "monter":
+            animer(a.perso, a.ids, True, False, [""])
+        elif a.commande == "squelette":
+            squelette(a.perso, a.refaire)
         elif a.commande == "sprite":
             sprite(a.perso, a.graine, a.essai)
     except Erreur as e:
