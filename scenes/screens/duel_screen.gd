@@ -96,7 +96,10 @@ func _choisir_les_classes() -> void:
 		for id in d.ordre_classes:
 			var classe: Dictionary = d.classes[id]
 			var choisi := (moi if camp == "moi" else lui) == id
-			var b := UiKit.button("%s%s\n%s" % ["● " if choisi else "", str(classe["nom"]), str(classe["facon"])], _prendre.bind(camp, id), 66, 17)
+			# La classe choisie : entre guillemets et dorée (un signe spécial ne s'affiche pas partout sur le web).
+			var b := UiKit.button("%s\n%s" % [("« %s »" % str(classe["nom"])) if choisi else str(classe["nom"]), str(classe["facon"])], _prendre.bind(camp, id), 66, 17)
+			if choisi:
+				b.self_modulate = OR
 			colonne.add_child(b)
 	colonne.add_child(UiKit.spacer(8))
 	colonne.add_child(UiKit.button("Combattre", _commencer, 62, 22))
