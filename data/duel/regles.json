@@ -1,0 +1,21 @@
+{
+	"niveau_pente": 0.05,
+	"chrono": 15,
+	"frise": 8,
+	"monstres_max": 4,
+	"recharges": {"base": 0, "standard": 3, "fort": 6, "ultime": 0},
+	"budgets": {"base": 55, "standard": 100, "fort": 170, "ultime": 260},
+	"tolerance": 0.06,
+	"multi_cible": 1.3,
+	"critique": {"base": 0.05, "max": 0.5, "multiplicateur": 1.5},
+	"esquive": {"base": 0.05, "max": 0.4},
+	"barriere_tours": 3,
+	"barre": {"max": 100},
+	"pertes_de_tour": {"avant_immunite": 2, "immunite_tours": 2},
+	"mort_subite": {"manche": 12, "perte": 0.05, "pas": 0.05},
+	"couts": {
+		"degats": 1.0, "soin": 0.9, "barriere": 0.7, "dot": 0.7, "gardien": 0.65, "renfort": 2.0, "affaiblissement": 2.0, "drain": 0.9,
+		"etourdi": 120, "endormi": 80, "gele": 80, "aveugle": 80, "desarme": 60, "egare": 60, "silencie": 45, "provoque": 40,
+		"enracine": 35, "ralenti": 40, "hate": 40, "vulnerable": 45, "confus": 45, "purge": 50, "dissipe": 50
+	}
+}

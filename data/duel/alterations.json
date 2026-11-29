@@ -1,0 +1,23 @@
+{
+	"etourdi": {"nom": "Étourdi", "type": "controle", "negatif": true, "texte": "perd son prochain tour ; un coup ne le réveille pas", "pictogramme": "etourdi", "couleur": "e3b85f"},
+	"endormi": {"nom": "Endormi", "type": "controle", "negatif": true, "texte": "perd ses tours ; se réveille dès qu'il prend un coup", "pictogramme": "etourdi", "couleur": "9fb4e8", "tours_max": 2},
+	"gele": {"nom": "Gelé", "type": "controle", "negatif": true, "texte": "ne peut faire que son attaque de base", "pictogramme": "gele", "couleur": "8fd3ff"},
+	"silencie": {"nom": "Silencié", "type": "controle", "negatif": true, "texte": "ne peut lancer ni son sort fort ni son ultime", "pictogramme": "silencie", "couleur": "c9a0ff"},
+	"enracine": {"nom": "Enraciné", "type": "controle", "negatif": true, "texte": "ne peut plus esquiver", "pictogramme": "enracine", "couleur": "7fbf6a"},
+	"aveugle": {"nom": "Aveuglé", "type": "controle", "negatif": true, "texte": "ses coups ont une chance sur deux de rater", "pictogramme": "aveugle", "couleur": "aaa49b", "valeur": 0.5},
+	"desarme": {"nom": "Désarmé", "type": "affaiblissement", "negatif": true, "texte": "ses dégâts directs sont divisés par deux", "pictogramme": "desarme", "couleur": "d35b5b", "valeur": 0.5},
+	"provoque": {"nom": "Provoqué", "type": "controle", "negatif": true, "texte": "ne peut que frapper : ni soin, ni protection ; il doit viser celui qui l'a provoqué", "pictogramme": "provoque", "couleur": "d35b5b"},
+	"ralenti": {"nom": "Ralenti", "type": "vitesse", "negatif": true, "texte": "sa vitesse baisse : ses tours reviennent moins souvent", "pictogramme": "enracine", "couleur": "8fa0b8", "valeur": 0.7},
+	"hate": {"nom": "Hâte", "type": "vitesse", "negatif": false, "texte": "sa vitesse monte : ses tours reviennent plus souvent", "pictogramme": "renfort", "couleur": "ffe08a", "valeur": 1.3},
+	"vulnerable": {"nom": "Vulnérable", "type": "affaiblissement", "negatif": true, "texte": "subit plus de dégâts", "pictogramme": "affaiblissement", "couleur": "e08a5c", "valeur": 0.25},
+	"confus": {"nom": "Confus", "type": "controle", "negatif": true, "texte": "une chance sur trois de lancer une autre action que celle choisie", "pictogramme": "egare", "couleur": "d9a0e8", "valeur": 0.3334},
+	"saignement": {"nom": "Saignement", "type": "dot", "negatif": true, "texte": "perd des PV à chacun de ses tours, barrière ou non", "pictogramme": "saignement", "couleur": "c93b3b"},
+	"brulure": {"nom": "Brûlure", "type": "dot", "negatif": true, "texte": "perd des PV à chacun de ses tours ; ses barrières reçues sont divisées par deux", "pictogramme": "brulure", "couleur": "ff8a3c"},
+	"poison": {"nom": "Poison", "type": "dot", "negatif": true, "texte": "perd des PV à chacun de ses tours ; ses soins reçus sont divisés par deux", "pictogramme": "poison", "couleur": "7fbf6a"},
+	"familier": {"nom": "Familier", "type": "dot", "negatif": true, "texte": "une créature le blesse à chacun de ses tours", "pictogramme": "familier", "couleur": "c9a0ff"},
+	"gardien": {"nom": "Gardien", "type": "hot", "negatif": false, "texte": "une créature le soigne à chacun de ses tours", "pictogramme": "gardien", "couleur": "5cc8b8"},
+	"barriere": {"nom": "Barrière", "type": "protection", "negatif": false, "texte": "absorbe les dégâts, sauf le saignement", "pictogramme": "barriere", "couleur": "9bd3ca"},
+	"renfort": {"nom": "Renfort", "type": "renfort", "negatif": false, "texte": "ses dégâts, soins et barrières sont augmentés", "pictogramme": "renfort", "couleur": "e3b85f"},
+	"affaiblissement": {"nom": "Affaiblissement", "type": "affaiblissement", "negatif": true, "texte": "ses dégâts, soins et barrières sont réduits", "pictogramme": "affaiblissement", "couleur": "8f7fa8"},
+	"egare": {"nom": "Égaré", "type": "instant", "negatif": true, "texte": "ses recharges en cours s'allongent d'un tour", "pictogramme": "egare", "couleur": "c9a0ff"}
+}
