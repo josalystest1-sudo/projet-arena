@@ -506,6 +506,8 @@ Appui long sur un **personnage** : la fiche personnage (maquette « Enemy Sheet 
 
 ### 12.5 La résolution
 
+> **Depuis le 29 novembre 2026 (PR #102, à valider par Gautier)** : la résolution se joue **dans l'arène**, vue de profil (ton trio à gauche, l'adversaire à droite), et non plus en plein écran : celui qui agit joue son geste, les nombres montent sur les cibles, les KO tombent ; le texte du tour (le nom du nœud, ses pictogrammes, les nombres, l'ordre) tient en bas, à la place des cases. Le reste de cette section (l'ordre des cuts, les couleurs, les Synergies, la durée, le toucher qui accélère) vaut toujours.
+
 Plein écran, après la déclaration : un cut-in par action, dans l'ordre joueur A, acolyte A, joueur B, acolyte B (ou ennemis), puis les ticks (DoT/HoT) regroupés, puis les KO. Chaque cut-in : le sprite en grand, le nom du nœud, les pictogrammes, les nombres qui tombent sur les cibles (or : dégâts ; teal : soin ; teal clair : barrière ; violet : état posé ; rouge : tick). Synergie : bandeau doré avec son nom. Durée totale ≤ 4 s ; un toucher accélère, un deuxième saute à la fin. Le moteur fournit un **journal d'événements ordonné** (section 13.4) ; l'affichage ne recalcule rien.
 
 ### 12.6 Textes générés

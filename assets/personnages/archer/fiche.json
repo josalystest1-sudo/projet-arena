@@ -9,11 +9,11 @@
 	"candidats": ["base_1129-0135_1.png", "base_1129-0135_2.png", "base_1129-0135_3.png", "base_1129-0135_4.png"],
 	"animations": [
 		{"id": "garde", "nom": "Garde", "methode": "squelette", "images": 12, "ips": 8, "boucle": true, "visage": {"image": 4, "boite": [62, 17, 76, 34]}},
-		{"id": "tir", "nom": "Tir basique", "methode": "squelette", "images": 15, "ips": 12, "boucle": false, "fleche": {"image": 10, "x": 55, "y": 35}},
-		{"id": "tir_charge", "nom": "Tir chargé", "methode": "squelette", "images": 24, "ips": 10, "boucle": false, "fleche": {"image": 15, "x": 52, "y": 36, "chargee": true}, "aura": {"de": 7, "a": 14, "x": 52, "y": 36, "longueur": 70}},
+		{"id": "tir", "nom": "Tir basique", "methode": "squelette", "images": 15, "ips": 12, "boucle": false, "fleche": {"image": 10, "x": 55, "y": 35}, "combat": {"de": 4, "ips": 20}},
+		{"id": "tir_charge", "nom": "Tir chargé", "methode": "squelette", "images": 24, "ips": 10, "boucle": false, "fleche": {"image": 15, "x": 52, "y": 36, "chargee": true}, "aura": {"de": 7, "a": 14, "x": 52, "y": 36, "longueur": 70}, "combat": {"de": 4, "ips": 15}},
 		{"id": "roulade", "nom": "Roulade", "methode": "squelette", "images": 10, "ips": 14, "boucle": false, "montage": [0, 1, 2, {"image": 9, "tourne": 90, "sol": 122}, {"image": 9, "tourne": 180, "sol": 122}, {"image": 9, "tourne": 270, "sol": 122}, 9, 10, 11, 12], "avance": {"de": 2, "a": 7, "pixels": 64}},
-		{"id": "touche", "nom": "Touché", "methode": "squelette", "images": 8, "ips": 12, "boucle": false, "impact": {"image": 0, "x": 80, "y": 48, "recul": 8}},
-		{"id": "mort", "nom": "Mort", "methode": "squelette", "images": 12, "ips": 10, "boucle": false, "impact": {"image": 0, "x": 80, "y": 48, "recul": 5}},
-		{"id": "victoire", "nom": "Victoire", "methode": "squelette", "images": 23, "ips": 10, "boucle": false, "montage": [0, 1, 2, 3, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]}
+		{"id": "touche", "nom": "Touché", "methode": "squelette", "images": 8, "ips": 12, "boucle": false, "impact": {"image": 0, "x": 80, "y": 48, "recul": 8}, "combat": {"ips": 14}},
+		{"id": "mort", "nom": "Mort", "methode": "squelette", "images": 12, "ips": 10, "boucle": false, "impact": {"image": 0, "x": 80, "y": 48, "recul": 5}, "combat": {"ips": 12}},
+		{"id": "victoire", "nom": "Victoire", "methode": "squelette", "images": 23, "ips": 10, "boucle": false, "montage": [0, 1, 2, 3, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22], "combat": {"de": 13, "ips": 10}}
 	]
 }
