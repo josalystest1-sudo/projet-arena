@@ -54,6 +54,9 @@ func setup(p_app: ArenaApp, _options: Dictionary) -> void:
 		app.sfx.play("clic")
 		app.fatiguer(10)
 		app.show_screen("tower"), 52))
+	proto.add_child(UiKit.button("Essai du duel : le nouveau combat", func():
+		app.sfx.play("clic")
+		app.show_screen("duel"), 52))
 	proto.add_child(UiKit.button("Banc d'essai graphique : l'Archer", func():
 		app.sfx.play("clic")
 		app.show_screen("banc", {"perso": "archer"}), 52))
