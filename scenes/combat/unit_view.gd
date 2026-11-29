@@ -38,7 +38,11 @@ var ko := false
 ## Les menaces ({pictogramme, couleur, cible, echeance, barre, voie, rang}) et les états ({nom, pictogramme, couleur,
 ## tours}).
 var menaces: Array = []
-var etats: Array = []
+## Les états affichés (posés par l'écran de combat à chaque mise à jour) : les états notés en cours de tour s'effacent alors.
+var etats: Array = []:
+	set(valeur):
+		etats = valeur
+		_poses.clear()
 var cible_ennemie := false
 var cible_alliee := false
 ## La Clé d'un ennemi est prête (jouable ce tour-ci) : la lueur.
@@ -63,13 +67,20 @@ var _elan := 0.0
 ## Le rythme de toutes les animations du combat : la résolution l'accélère quand on touche l'écran.
 static var rythme := 1.0
 ## Les effets des états (assets/effets/effets.json) : un effet par état, dessiné une fois, posé par-dessus
-## n'importe quel personnage, à sa taille. id d'état → {texture, images, ips, taille, ancre, hauteur}.
+## n'importe quel personnage, à sa taille. id d'état → {texture, images, ips, taille, ancre, hauteur}, et en plus,
+## quand ils sont dessinés : `impact` (ce qui arrive : une explosion, jouée une fois sur la cible), `sol` (ce qui
+## reste : le sol embrasé sous elle tant que l'état dure) et `trainee` (les couleurs de ce qui part : la traînée
+## d'un projectile).
 const EFFETS := "res://assets/effets/effets.json"
 const DUREE_VIF := 1.1
 static var _effets := {}
 static var _effets_lus := false
 ## Les effets vifs : l'état vient d'être posé (ou vient de faire mal), il se montre en grand. id → secondes.
 var _vifs := {}
+## Les impacts en cours sur lui : [id de l'état, âge en secondes].
+var _impacts: Array = []
+## Les états posés pendant le tour en cours : leur effet reste visible jusqu'à la prochaine mise à jour des états.
+var _poses := {}
 
 
 static func make(p_id: String, p_sprite: String, p_nom: String, p_pixel: float, p_allie: bool) -> UnitView:
@@ -178,6 +189,14 @@ static func effets() -> Dictionary:
 				if ResourceLoader.exists(chemin):
 					var x: Dictionary = (lu[id] as Dictionary).duplicate()
 					x["texture"] = load(chemin)
+					for partie: String in ["impact", "sol"]:
+						if x.has(partie):
+							var image := "res://assets/effets/%s" % str(x[partie]["fichier"])
+							if ResourceLoader.exists(image):
+								x[partie] = (x[partie] as Dictionary).duplicate()
+								x[partie]["texture"] = load(image)
+							else:
+								x.erase(partie)
 					_effets[str(id)] = x
 	return _effets
 
@@ -186,6 +205,31 @@ static func effets() -> Dictionary:
 func poser_effet(id: String) -> void:
 	if effets().has(id):
 		_vifs[id] = DUREE_VIF
+		_poses[id] = true
+
+
+## Une compétence de cet élément le touche : son impact (une explosion) se joue une fois sur lui.
+func frapper_effet(id: String) -> void:
+	if effets().has(id) and effets()[id].has("impact"):
+		_impacts.append([id, 0.0])
+
+
+## Le milieu du corps et les pieds, dans la vue.
+func _corps() -> Vector2:
+	var rs := rect_sprite()
+	return rs.get_center() + Vector2(0.0, rs.size.y * 0.1 if anime != null else 0.0)
+
+
+func _pieds() -> Vector2:
+	var rs := rect_sprite()
+	return Vector2(rs.get_center().x, rs.end.y - (rs.size.y * 0.055 if anime != null else 2.0))
+
+
+## Dessine une partie d'un effet (son impact, son sol), son ancre posée sur `ou`, à l'image `numero`.
+func _dessiner_partie(x: Dictionary, ou: Vector2, numero: int, echelle: float) -> void:
+	var taille := Vector2(float(x["taille"][0]), float(x["taille"][1]))
+	var coin := ou - Vector2(float(x["ancre"][0]), float(x["ancre"][1])) * echelle
+	draw_texture_rect_region(x["texture"], Rect2(coin, taille * echelle), Rect2(numero * taille.x, 0, taille.x, taille.y))
 
 
 ## Dessine l'effet d'un état sur le personnage, ses pieds sur les siens : en grand (`force` 1) ou réduit.
@@ -213,6 +257,9 @@ func _process(delta: float) -> void:
 		_vifs[id] = float(_vifs[id]) - delta * rythme
 		if float(_vifs[id]) <= 0.0:
 			_vifs.erase(id)
+	for impact in _impacts:
+		impact[1] += delta * rythme
+	_impacts = _impacts.filter(func(i): return int(float(i[1]) * float(effets()[i[0]]["impact"]["ips"])) < int(effets()[i[0]]["impact"]["images"]))
 	_elan = maxf(0.0, _elan - delta * rythme * 3.0)
 	if anime != null:
 		if ko and animation != "mort":
@@ -266,6 +313,19 @@ func _draw() -> void:
 	draw_set_transform(Vector2(rs.get_center().x, rs.end.y - (rs.size.y * 0.055 if anime != null else 2.0)), 0.0, Vector2(1.0, 0.25))
 	draw_circle(Vector2.ZERO, rs.size.x * 0.32, Color(0, 0, 0, 0.35))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# Ce qui reste d'un état sur le terrain (le sol embrasé), sous le personnage.
+	var au_sol := {}
+	for id in _vifs:
+		au_sol[str(id)] = true
+	if not ko:
+		for etat in etats:
+			au_sol[str(etat["nom"])] = true
+		for id in _poses:
+			au_sol[str(id)] = true
+	for id in au_sol:
+		if effets().has(id) and effets()[id].has("sol"):
+			var terre: Dictionary = effets()[id]["sol"]
+			_dessiner_partie(terre, _pieds() + Vector2(0.0, 2.0), int(_t * float(terre["ips"])) % int(terre["images"]), maxf(1.0, rs.size.x / 110.0))
 	var pouls := 0.5 + 0.5 * sin(_t * 5.0)
 	if cle_prete and not ko:
 		# Le halo : un disque violet, un anneau vif et une onde qui s'éloigne.
@@ -293,9 +353,18 @@ func _draw() -> void:
 	for id in _vifs:
 		_dessiner_effet(str(id), 1.0, rs)
 	if not ko:
+		var dure := {}
 		for etat in etats:
-			if not _vifs.has(str(etat["nom"])) and effets().has(str(etat["nom"])):
-				_dessiner_effet(str(etat["nom"]), 0.5, rs)
+			dure[str(etat["nom"])] = true
+		for id in _poses:
+			dure[str(id)] = true
+		for id in dure:
+			if not _vifs.has(id) and effets().has(id):
+				_dessiner_effet(str(id), 0.5, rs)
+	# Ce qui arrive : l'impact d'une compétence (une explosion de feu), une fois, sur le corps.
+	for impact in _impacts:
+		var choc: Dictionary = effets()[impact[0]]["impact"]
+		_dessiner_partie(choc, _corps(), int(float(impact[1]) * float(choc["ips"])), 1.0)
 	if cle_prete and not ko:
 		# L'étiquette au-dessus de la tête.
 		var texte_cle := "CLÉ PRÊTE"
