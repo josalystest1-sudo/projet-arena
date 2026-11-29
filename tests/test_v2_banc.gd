@@ -29,6 +29,12 @@ func test_fiche_de_l_archer() -> void:
 		assert_true(largeur * hauteur * images <= PIXELS_MAX, "%s : dans le budget de pixels d'une animation" % a["id"])
 		assert_true(str(a["action"]).length() <= 1000, "%s : une action de 1 000 caractères au plus" % a["id"])
 	assert_eq(ids, ["garde", "tir", "tir_charge", "roulade", "touche", "mort", "victoire"] as Array[String], "les sept animations du banc d'essai")
+	# Les candidats de la fiche sont des images du jeu, à la taille de la fiche.
+	for fichier in fiche.get("candidats", []):
+		var chemin_image := Banc.CANDIDAT % ["archer", str(fichier)]
+		assert_true(ResourceLoader.exists(chemin_image), "%s : le candidat existe" % fichier)
+		var texture := load(chemin_image) as Texture2D
+		assert_eq(Vector2i(texture.get_size()), Vector2i(largeur, hauteur), "%s : à la taille de la fiche" % fichier)
 
 
 func test_ecran_du_banc() -> void:
