@@ -127,6 +127,7 @@ func test_animations_de_l_archer() -> void:
 	var fleche := Banc.Fleche.new()
 	fleche.texture = load(Banc.FLECHE % "archer") as Texture2D
 	assert_true(fleche.texture.get_width() > 40 and fleche.texture.get_height() <= 9, "une flèche longue et fine")
+	assert_true(fleche.vitesse >= 1500.0, "une flèche qui part vite (retour de Gautier)")
 	fleche.free()
 	var lueur := Banc.Lueur.new()
 	lueur.free()

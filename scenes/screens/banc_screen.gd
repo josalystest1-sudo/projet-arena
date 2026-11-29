@@ -429,6 +429,7 @@ func tirer(fleche: Dictionary) -> Fleche:
 	var f := Fleche.new()
 	f.chargee = bool(fleche.get("chargee", false))
 	f.texture = texture_fleche
+	f.vitesse = float(fleche.get("vitesse", Fleche.VITESSE))
 	# « x », « y » : l'encoche de la flèche sur la corde (le haut du fût), en pixels du sprite.
 	f.position = _coin() + Vector2(float(fleche.get("x", 0)), float(fleche.get("y", 0)) - 3.0)
 	monde.add_child(f)
@@ -764,7 +765,9 @@ class Decor:
 class Fleche:
 	extends Node2D
 
-	const VITESSE := 640.0
+	## En pixels par seconde : la flèche traverse la scène en un clin d'œil (« vitesse » dans la fiche).
+	const VITESSE := 1900.0
+	var vitesse := VITESSE
 	var chargee := false
 	var texture: Texture2D
 	var lueur: Lueur
@@ -785,14 +788,16 @@ class Fleche:
 			add_child(lueur)
 
 	func _process(delta: float) -> void:
-		position.x += VITESSE * (1.25 if chargee else 1.0) * delta
+		position.x += vitesse * (1.25 if chargee else 1.0) * delta
 		if position.x > LARGEUR + 460.0:
 			queue_free()
 
 	func _draw() -> void:
 		if texture != null:
-			draw_texture(texture, Vector2(-44, 0), Color(1, 1, 1, 0.14))
-			draw_texture(texture, Vector2(-22, 0), Color(1, 1, 1, 0.32))
+			# Les images fantômes s'écartent avec la vitesse : une traînée, pas trois flèches.
+			var pas := clampf(vitesse / 60.0, 14.0, 40.0)
+			draw_texture(texture, Vector2(-pas * 2.0, 0), Color(1, 1, 1, 0.12))
+			draw_texture(texture, Vector2(-pas, 0), Color(1, 1, 1, 0.3))
 			draw_texture(texture, Vector2.ZERO)
 			return
 		draw_rect(Rect2(0, 3, 24, 1), Color("6b4a32"))
@@ -844,7 +849,7 @@ class Lueur:
 			var ou: Vector2
 			var alpha := force
 			if en_vol:
-				ou = Vector2(-phase * 70.0 - 4.0, sin(i * 1.7 + temps * 9.0) * (2.0 + phase * 7.0) + 1.0)
+				ou = Vector2(-phase * 150.0 - 4.0, sin(i * 1.7 + temps * 9.0) * (2.0 + phase * 7.0) + 1.0)
 				alpha *= 1.0 - phase
 			else:
 				ou = pointe + Vector2(cos(angle), sin(angle) * 0.8) * (4.0 + 30.0 * force * (1.0 - phase))
