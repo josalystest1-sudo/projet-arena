@@ -1,0 +1,33 @@
+{
+	"nom": "Archer",
+	"facon": "Des tirs chargés, à distance.",
+	"sprite": "archer",
+	"pv": 740,
+	"puissance": 0.95,
+	"vitesse": 108,
+	"critique": 0.12,
+	"esquive": 0.08,
+	"passifs": [{"type": "stat", "stat": "critique", "valeur": 0.08, "nom": "Œil de faucon", "texte": "+8 % de chances de critique"}],
+	"kit": {
+		"base": {"nom": "Flèche", "texte": "Une flèche.", "effets": [
+			{"type": "degats", "valeur": 55, "cible": "un_ennemi"}
+		]},
+		"s1": {"nom": "Tir précis", "texte": "Un tir ajusté, qui fait souvent un critique.", "critique": 0.2, "effets": [
+			{"type": "degats", "valeur": 95, "cible": "un_ennemi"}
+		]},
+		"s2": {"nom": "Volée", "texte": "Des flèches sur tous les ennemis.", "effets": [
+			{"type": "degats", "valeur": 77, "cible": "tous_les_ennemis"}
+		]},
+		"s3": {"nom": "Flèche enflammée", "texte": "Brûle la cible pendant trois tours.", "effets": [
+			{"type": "degats", "valeur": 58, "cible": "un_ennemi"},
+			{"type": "dot", "sous_type": "brulure", "par_tour": 20, "tours": 3, "cible": "un_ennemi"}
+		]},
+		"fort": {"nom": "Tir chargé", "texte": "Un tir très lourd, qu'on ne peut pas esquiver.", "inesquivable": true, "effets": [
+			{"type": "degats", "valeur": 165, "cible": "un_ennemi"}
+		]},
+		"ultime": {"nom": "Pluie de feu", "texte": "Le ciel s'embrase sur tous les ennemis.", "effets": [
+			{"type": "degats", "valeur": 130, "cible": "tous_les_ennemis"},
+			{"type": "dot", "sous_type": "brulure", "par_tour": 30, "tours": 3, "cible": "tous_les_ennemis"}
+		]}
+	}
+}

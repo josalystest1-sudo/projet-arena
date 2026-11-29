@@ -1,0 +1,36 @@
+{
+	"nom": "Prêtre",
+	"facon": "Il frappe et se soigne en même temps.",
+	"sprite": "pretre",
+	"pv": 540,
+	"puissance": 1.3,
+	"vitesse": 100,
+	"critique": 0.05,
+	"esquive": 0.05,
+	"passifs": [{"type": "stat", "stat": "pv", "valeur": 0.06, "nom": "Ferveur", "texte": "+6 % de PV"}],
+	"kit": {
+		"base": {"nom": "Châtiment", "texte": "Un coup de lumière.", "effets": [
+			{"type": "degats", "valeur": 55, "cible": "un_ennemi"}
+		]},
+		"s1": {"nom": "Jugement", "texte": "Frappe, et se soigne de la moitié des dégâts.", "effets": [
+			{"type": "degats", "valeur": 69, "cible": "un_ennemi"},
+			{"type": "drain", "pourcent": 50, "cible": "soi"}
+		]},
+		"s2": {"nom": "Lumière", "texte": "Frappe tous les ennemis et se soigne un peu.", "effets": [
+			{"type": "degats", "valeur": 60, "cible": "tous_les_ennemis"},
+			{"type": "soin", "valeur": 24, "cible": "soi"}
+		]},
+		"s3": {"nom": "Sentence", "texte": "Frappe et affaiblit l'adversaire pendant deux tours.", "effets": [
+			{"type": "degats", "valeur": 70, "cible": "un_ennemi"},
+			{"type": "affaiblissement", "pourcent": 15, "tours": 2, "cible": "un_ennemi"}
+		]},
+		"fort": {"nom": "Châtiment divin", "texte": "Un grand coup, qui lui rend beaucoup de vie.", "effets": [
+			{"type": "degats", "valeur": 120, "cible": "un_ennemi"},
+			{"type": "drain", "pourcent": 46, "cible": "soi"}
+		]},
+		"ultime": {"nom": "Grâce", "texte": "Foudroie l'adversaire et referme ses plaies.", "effets": [
+			{"type": "degats", "valeur": 150, "cible": "un_ennemi"},
+			{"type": "soin", "valeur": 122, "cible": "soi"}
+		]}
+	}
+}

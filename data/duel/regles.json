@@ -14,7 +14,7 @@
 	"pertes_de_tour": {"avant_immunite": 2, "immunite_tours": 2},
 	"mort_subite": {"manche": 12, "perte": 0.05, "pas": 0.05},
 	"couts": {
-		"degats": 1.0, "soin": 0.9, "barriere": 0.7, "dot": 0.7, "gardien": 0.65, "renfort": 2.0, "affaiblissement": 2.0, "drain": 0.9,
+		"degats": 1.0, "soin": 0.9, "barriere": 0.8, "dot": 0.7, "gardien": 0.65, "renfort": 2.0, "affaiblissement": 2.0, "drain": 0.9,
 		"etourdi": 120, "endormi": 80, "gele": 80, "aveugle": 80, "desarme": 60, "egare": 60, "silencie": 45, "provoque": 40,
 		"enracine": 35, "ralenti": 40, "hate": 40, "vulnerable": 45, "confus": 45, "purge": 50, "dissipe": 50
 	}

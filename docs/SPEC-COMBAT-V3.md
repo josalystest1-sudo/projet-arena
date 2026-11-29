@@ -120,9 +120,17 @@ Ce document dit comment se joue un combat. Il remplace `docs/SPEC-COMBAT-V2.md`,
 - **[Décidé]** Les boss ont des conditions strictes et cachées, à découvrir par essais. **[Proposé]** Le système de paliers déjà dans le jeu (un boss se verrouille tant qu'on n'a pas fait le bon geste) est repris avec les nouvelles actions.
 - **[Proposé]** La copie d'un personnage de joueur est pilotée par des règles simples et lisibles, les mêmes pour tous : elle lance son ultime dès qu'il est prêt, son sort fort dès qu'il est rechargé, sinon le sort standard disponible le plus utile, sinon l'attaque de base.
 
-## 8. Un exemple : le kit de l'Archer
+## 8. Les trois classes de preuve
 
-Pour rendre le reste concret. **[Proposé]**, écrit pour de bon à l'étape 5 avec le Guerrier et le Prêtre.
+**Écrites à l'étape 5 (PR #110)** dans `data/duel/classes/` ; chiffres de Claude, **à juger par Gautier en jouant** (étape 7). Un Guerrier a 890 PV et frappe à 0,92 ; un Archer 740 PV, à 0,95, plus rapide et plus critique ; un Prêtre 540 PV, à 1,30, et se soigne. Mesuré sur 400 duels par paire, les deux côtés joués par le jeu : Guerrier contre Archer 50 %, Guerrier contre Prêtre 59 %, Archer contre Prêtre 50 % ; un duel dure de 7,5 à 12 manches entre classes différentes, 6 manches entre deux Archers, 10 entre deux Prêtres, 14 entre deux Guerriers (c'est la mort subite qui le finit : trop long, à reprendre à l'étape 8) ; l'ultime sert dans tous les duels. Dans le budget, une barrière coûte 0,8 par point (0,7 dans l'ancien combat) : seul en duel, se protéger vaut presque autant que frapper.
+
+| Classe | Sa façon de tuer | Standards | Sort fort | Ultime | Passif |
+| --- | --- | --- | --- | --- | --- |
+| Guerrier | Il encaisse et riposte. | Fendoir (un grand coup), Balayage (zone), Garde (frappe derrière son bouclier) | Coup de bouclier : assomme un tour | Colère du rempart : un coup terrible et un mur d'acier | Riposte : renvoie un cinquième des coups reçus |
+| Archer | Des tirs chargés, à distance. | Tir précis (souvent critique), Volée (zone), Flèche enflammée (brûle trois tours) | Tir chargé : très lourd, ne s'esquive pas | Pluie de feu : dégâts et brûlure sur tous | Œil de faucon : plus de critiques |
+| Prêtre | Il frappe et se soigne en même temps. | Jugement (se soigne de la moitié des dégâts), Lumière (zone et un peu de soin), Sentence (affaiblit deux tours) | Châtiment divin : un grand coup qui lui rend beaucoup de vie | Grâce : foudroie et referme ses plaies | Ferveur : plus de PV |
+
+L'exemple d'origine, pour mémoire :
 
 | Action | Ce qu'elle fait |
 | --- | --- |
