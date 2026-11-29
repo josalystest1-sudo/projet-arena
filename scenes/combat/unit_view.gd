@@ -62,6 +62,14 @@ var _anim_t := 0.0
 var _elan := 0.0
 ## Le rythme de toutes les animations du combat : la résolution l'accélère quand on touche l'écran.
 static var rythme := 1.0
+## Les effets des états (assets/effets/effets.json) : un effet par état, dessiné une fois, posé par-dessus
+## n'importe quel personnage, à sa taille. id d'état → {texture, images, ips, taille, ancre, hauteur}.
+const EFFETS := "res://assets/effets/effets.json"
+const DUREE_VIF := 1.1
+static var _effets := {}
+static var _effets_lus := false
+## Les effets vifs : l'état vient d'être posé (ou vient de faire mal), il se montre en grand. id → secondes.
+var _vifs := {}
 
 
 static func make(p_id: String, p_sprite: String, p_nom: String, p_pixel: float, p_allie: bool) -> UnitView:
@@ -159,6 +167,39 @@ func point_fleche(nom: String) -> Vector2:
 	return position + rs.position + Vector2(x if allie else rs.size.x - x, encoche.y + 1.0)
 
 
+## Les effets dessinés, lus une seule fois.
+static func effets() -> Dictionary:
+	if not _effets_lus:
+		_effets_lus = true
+		var lu = JSON.parse_string(FileAccess.get_file_as_string(EFFETS)) if FileAccess.file_exists(EFFETS) else null
+		if lu is Dictionary:
+			for id in lu:
+				var chemin := "res://assets/effets/%s" % str(lu[id]["fichier"])
+				if ResourceLoader.exists(chemin):
+					var x: Dictionary = (lu[id] as Dictionary).duplicate()
+					x["texture"] = load(chemin)
+					_effets[str(id)] = x
+	return _effets
+
+
+## Un état vient d'être posé sur lui (ou vient de lui faire mal) : son effet se montre en grand un instant.
+func poser_effet(id: String) -> void:
+	if effets().has(id):
+		_vifs[id] = DUREE_VIF
+
+
+## Dessine l'effet d'un état sur le personnage, ses pieds sur les siens : en grand (`force` 1) ou réduit.
+func _dessiner_effet(id: String, force: float, rs: Rect2) -> void:
+	var x: Dictionary = effets()[id]
+	var taille := Vector2(float(x["taille"][0]), float(x["taille"][1]))
+	var numero := int(_t * float(x["ips"])) % int(x["images"])
+	var corps := 100.0 if anime != null else rs.size.y * 0.9
+	var echelle := corps / float(x["hauteur"]) * force
+	var pieds := Vector2(rs.get_center().x, rs.end.y - (rs.size.y * 0.055 if anime != null else 2.0))
+	var coin := pieds - Vector2(float(x["ancre"][0]), float(x["ancre"][1])) * echelle
+	draw_texture_rect_region(x["texture"], Rect2(coin, taille * echelle), Rect2(numero * taille.x, 0, taille.x, taille.y), Color(1, 1, 1, 0.95))
+
+
 func flottant(texte: String, couleur: Color) -> void:
 	_flottants.append([texte, couleur, 0.0 - 0.18 * float(_flottants.size())])
 
@@ -168,6 +209,10 @@ func _process(delta: float) -> void:
 	_flash = maxf(0.0, _flash - delta * 3.0)
 	_secousse = maxf(0.0, _secousse - delta * 4.0)
 	_anim_t += delta * rythme
+	for id in _vifs.keys():
+		_vifs[id] = float(_vifs[id]) - delta * rythme
+		if float(_vifs[id]) <= 0.0:
+			_vifs.erase(id)
 	_elan = maxf(0.0, _elan - delta * rythme * 3.0)
 	if anime != null:
 		if ko and animation != "mort":
@@ -244,6 +289,13 @@ func _draw() -> void:
 		PixelSprites.draw(self, sprite, rs.position + Vector2(dx + elan, souffle + (rs.size.y * 0.35 if ko else 0.0)), pixel, teinte, not allie, ko)
 		if _flash > 0.0:
 			draw_rect(rs, Color(1, 1, 1, 0.45 * _flash))
+	# Les effets des états, par-dessus le personnage : en grand quand l'état vient d'être posé, réduits tant qu'il dure.
+	for id in _vifs:
+		_dessiner_effet(str(id), 1.0, rs)
+	if not ko:
+		for etat in etats:
+			if not _vifs.has(str(etat["nom"])) and effets().has(str(etat["nom"])):
+				_dessiner_effet(str(etat["nom"]), 0.5, rs)
 	if cle_prete and not ko:
 		# L'étiquette au-dessus de la tête.
 		var texte_cle := "CLÉ PRÊTE"
