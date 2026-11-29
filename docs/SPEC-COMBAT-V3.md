@@ -1,6 +1,6 @@
 # Projet Arena — Spécification du combat V3 : le duel
 
-Écrite le 29 novembre 2026, étape 3 de la refonte (`docs/REFONTE.md` § 10). **En attente de la relecture de Gautier** : tant qu'il ne l'a pas validée, rien de ce document n'est construit.
+Écrite le 29 novembre 2026, étape 3 de la refonte (`docs/REFONTE.md` § 10). **Relue par Gautier le 29 novembre au soir** : il a tranché les six points du § 11. Le document reste ouvert à ses remarques ; les chiffres encore marqués [Proposé] se règlent par simulation.
 
 Ce document dit comment se joue un combat. Il remplace `docs/SPEC-COMBAT-V2.md`, qui décrit l'ancien combat encore présent dans le code.
 
@@ -18,10 +18,10 @@ Ce document dit comment se joue un combat. Il remplace `docs/SPEC-COMBAT-V2.md`,
 ## 2. Le tour : qui joue, et quand
 
 - **[Décidé]** Tour par tour : un seul combattant joue à la fois, et son action se résout tout de suite. Chacun joue selon sa vitesse. Une frise montre en permanence l'ordre des prochains tours.
-- **[Proposé] La frise à la vitesse.** Chaque combattant a une vitesse. Plus elle est haute, plus son tour revient souvent : un combattant 20 % plus rapide joue six fois quand l'autre joue cinq fois. La frise montre les huit prochains tours ; quand une vitesse change (un ralentissement, une hâte), la frise se réordonne sous les yeux du joueur.
+- **[Décidé le 29/11] La frise à la vitesse.** Chaque combattant a une vitesse. Plus elle est haute, plus son tour revient souvent : un combattant 20 % plus rapide joue six fois quand l'autre joue cinq fois. La frise montre les huit prochains tours ; quand une vitesse change (un ralentissement, une hâte), la frise se réordonne sous les yeux du joueur.
   - Le calcul : après avoir joué, un combattant rejoue au bout d'un temps égal à 100 ÷ sa vitesse. Le premier tour de chacun arrive au bout de ce même temps : le plus rapide ouvre le combat. À égalité, un tirage fait au début du combat départage, une fois pour toutes.
   - **Une manche** est l'unité de temps du combat : le temps entre deux tours d'un combattant de vitesse 100. Elle sert à mesurer la durée d'un combat et le début de la mort subite.
-  - L'autre possibilité, plus simple, serait « chacun joue une fois par manche, le plus rapide d'abord ». La vitesse n'y sert qu'à jouer en premier, et la frise n'a presque rien à montrer dans un duel. **C'est le premier point à faire trancher par Gautier.**
+  - Écarté par Gautier : « chacun joue une fois par manche, le plus rapide d'abord ».
 - **[Proposé]** Les vitesses de base des classes restent proches : de 90 à 115. La vitesse ne doit pas devenir la seule statistique qui compte.
 - **Le tour d'un combattant**, dans l'ordre :
   1. Ses altérations qui rongent lui font leurs dégâts (brûlure, poison, saignement). S'il tombe à zéro, il est KO tout de suite.
@@ -46,7 +46,7 @@ Ce document dit comment se joue un combat. Il remplace `docs/SPEC-COMBAT-V2.md`,
 | Critique | La chance qu'un coup fasse une fois et demie ses dégâts. | 5 %, 50 % au plus |
 | Esquive | La chance d'éviter entièrement un coup : ni dégâts, ni effets. | 5 %, 40 % au plus |
 
-- **[Proposé]** Pas de statistique de défense : une classe qui encaisse a plus de PV, des barrières ou des soins. Un chiffre de moins à lire, et un budget plus simple à équilibrer.
+- **[Décidé le 29/11]** Pas de statistique de défense : une classe qui encaisse a plus de PV, des barrières ou des soins. « Baisser la résistance » d'un adversaire passe par l'altération Vulnérable (§ 6).
 - **[Décidé]** Un coup peut aussi **rater** de lui-même. **[Proposé]** Par défaut ce n'est jamais le cas ; c'est l'altération « Aveuglé » qui fait rater.
 - **[Proposé]** Ne passent jamais par le hasard : les soins, les barrières, les dégâts des altérations qui rongent, et l'ultime (il touche toujours, sans critique).
 - **[Décidé]** Le hasard peut retourner un combat, mais le moteur reste rejouable : avec la même graine et les mêmes choix, le combat se déroule exactement de la même façon.
@@ -56,7 +56,7 @@ Ce document dit comment se joue un combat. Il remplace `docs/SPEC-COMBAT-V2.md`,
 - **[Décidé]** Un personnage a : une attaque de base, trois sorts standards, un sort fort, un ultime, et des passifs (un en classe de base, deux en classe améliorée) qui ne s'affichent pas en combat.
 - **[Décidé]** Les trois sorts standards ont la même puissance et des effets différents : un de zone, un sur une seule cible, un à effet (une altération, un soin, une protection).
 - **[Décidé]** La limite d'usage est le temps de recharge. Pas de mana, pas d'autre ressource.
-- **[Proposé]** Les recharges et les puissances de départ. La puissance se mesure avec le budget déjà utilisé dans le jeu (un point de dégâts coûte 1, un soin 0,9, une barrière 0,7, une altération son prix) :
+- **[Décidé le 29/11, comme point de départ]** Les recharges ; **[Proposé]** les puissances. La puissance se mesure avec le budget déjà utilisé dans le jeu (un point de dégâts coûte 1, un soin 0,9, une barrière 0,7, une altération son prix) :
 
 | Action | Recharge | Budget | Remarque |
 | --- | --- | --- | --- |
@@ -75,21 +75,21 @@ Ce document dit comment se joue un combat. Il remplace `docs/SPEC-COMBAT-V2.md`,
 - **[Décidé]** Chaque combattant a une barre d'ultime, visible de tous. Elle monte quand il inflige des dégâts avec une compétence et quand il en reçoit. Les altérations qui ne font pas de dégâts ne la font pas monter.
 - **[Décidé]** L'ultime est le même pour tous les joueurs d'une classe, avec une animation spectaculaire. Son bouton n'apparaît que lorsque la barre est pleine, et rien n'oblige à le lancer tout de suite.
 - **[Proposé] Ce que donne un coup.** La barre va de 0 à 100. Elle gagne la part de vie que le coup enlève : enlever 20 % des PV de l'adversaire donne 20 points ; perdre 15 % de ses propres PV donne 15 points. À force égale, les deux barres sont pleines vers le milieu du combat, quand chacun a perdu la moitié de sa vie. Celui qui est mené charge presque aussi vite que celui qui mène : il garde une chance de revenir.
-- **[Proposé]** Les dégâts d'une altération qui ronge (brûlure, poison, saignement) comptent comme les autres, pour celui qui l'a posée et pour celui qui la subit. Un étourdissement ou un sommeil ne donnent rien. Les dégâts absorbés par une barrière ne comptent pas : seule la vie réellement perdue charge la barre. Les soins ne donnent rien. L'attaque de base charge aussi.
-- **[Proposé]** L'ultime reste limité à **une fois par combat** : une fois lancé, la barre disparaît. C'est ce que disait `docs/REFONTE.md` avant l'idée de la barre ; **à confirmer par Gautier**, car une barre pourrait aussi se remplir plusieurs fois.
+- **[Décidé le 29/11]** Les dégâts d'une altération qui ronge (brûlure, poison, saignement) comptent comme les autres, pour celui qui l'a posée et pour celui qui la subit. Un étourdissement ou un sommeil ne donnent rien. Les dégâts absorbés par une barrière ne comptent pas : seule la vie réellement perdue charge la barre. Les soins ne donnent rien. L'attaque de base charge aussi.
+- **[Décidé le 29/11]** L'ultime reste limité à **une fois par combat** : une fois lancé, la barre disparaît.
 - **[Proposé]** Contre plusieurs monstres, on compte la part de vie enlevée sur l'ensemble des monstres, pour que la barre ne se remplisse pas trois fois plus vite.
 
 ## 6. Les altérations
 
-- **[Décidé]** Le plus d'altérations possible : les seize du jeu actuel, plus l'endormissement.
+- **[Décidé]** Le plus d'altérations possible : les seize du jeu actuel, plus l'endormissement. **La liste reste ouverte** : à la relecture, Gautier en a ajouté (« on peut en rajouter qui baissent la resistance, les degats, qui etourdit carrement (comme le sommeil mais tapper ne reveille pas), qui a une chance sur X de le faire attaquer avec une comptetence qu'il n'a pas choisis (mais qui est dispo) etc... »), et d'autres pourront suivre ; une altération de plus est une ligne de données et une règle.
 - **[Décidé]** Pas de parade universelle. Seuls certains personnages ont de quoi s'en protéger, selon leur tirage. **[Proposé]** L'équipement pourra porter des résistances (au gel, au sommeil, à l'étourdissement).
 - **[Décidé]** Après deux tours perdus de suite sans avoir joué, un combattant est immunisé un moment contre les pertes de tour. **[Proposé]** L'immunité dure ses deux tours suivants.
 - **[Proposé]** La durée d'une altération se compte en tours de celui qui la porte. Poser une altération déjà présente la renouvelle, sans l'additionner.
-- **[Proposé]** Dix-neuf altérations. Celles du jeu actuel gardent leur nom ; six changent de sens parce qu'elles parlaient de l'ancien système (la roue, les voies) :
+- **[Décidé le 29/11]** Vingt et une altérations pour commencer. Celles du jeu actuel gardent leur nom ; six changent de sens parce qu'elles parlaient de l'ancien système (la roue, les voies) ; cinq sont nouvelles, dont deux demandées par Gautier à la relecture (Vulnérable, Confus) :
 
 | Altération | Ce qu'elle fait dans le duel | Par rapport à aujourd'hui |
 | --- | --- | --- |
-| Étourdi | Perd son prochain tour. | Inchangé |
+| Étourdi | Perd son prochain tour, ou plusieurs selon le sort. Un coup ne le réveille pas. | **Étendu** à la demande de Gautier (plusieurs tours) |
 | **Endormi** | Perd ses tours, deux au plus ; se réveille dès qu'il prend un coup. | **Nouveau** |
 | Gelé | Ne peut faire que son attaque de base. | Adapté (c'était « que le moyeu ») |
 | Silencié | Ne peut lancer ni son sort fort ni son ultime. | Adapté (c'était « aucune Clé ») |
@@ -100,6 +100,8 @@ Ce document dit comment se joue un combat. Il remplace `docs/SPEC-COMBAT-V2.md`,
 | Égaré | Ses recharges en cours s'allongent d'un tour. | **Changé** (c'était « recule d'un rang ») |
 | **Ralenti** | Sa vitesse baisse de 30 % : ses tours reviennent moins souvent. | **Nouveau** |
 | **Hâte** | Sa vitesse monte de 30 %. | **Nouveau** |
+| **Vulnérable** | Subit 25 % de dégâts en plus. C'est la façon de « baisser la résistance ». | **Nouveau**, demandé par Gautier |
+| **Confus** | À chacun de ses tours, une chance sur trois que le jeu lance une autre de ses actions disponibles que celle qu'il a choisie (jamais l'ultime). | **Nouveau**, demandé par Gautier |
 | Saignement | Perd des PV à chacun de ses tours, barrière ou non. | Inchangé |
 | Brûlure | Perd des PV à chacun de ses tours ; ses barrières reçues sont divisées par deux. | Inchangé |
 | Poison | Perd des PV à chacun de ses tours ; ses soins reçus sont divisés par deux. | Inchangé |
@@ -109,7 +111,7 @@ Ce document dit comment se joue un combat. Il remplace `docs/SPEC-COMBAT-V2.md`,
 | Renfort | Ses dégâts, soins et barrières sont augmentés. | Inchangé |
 | Affaiblissement | Ses dégâts, soins et barrières sont réduits. | Inchangé |
 
-- Ralenti et Hâte n'existent que si la frise à la vitesse est retenue (§ 2).
+- « Baisser les dégâts » existe déjà sous deux formes : Affaiblissement et Désarmé. Les chiffres (30 %, 25 %, une chance sur trois) sont **[Proposés]**.
 
 ## 7. Les monstres et les boss
 
@@ -148,13 +150,13 @@ Sa façon de tuer : des tirs chargés à distance. Le Guerrier encaisse et ripos
 - Le jeu à plusieurs : étape 13.
 - L'écriture des passifs, les lignes d'équipement à réécrire, la courbe d'XP : au fil du développement (`docs/REFONTE.md` § 11).
 
-## 11. Ce que Gautier doit trancher à la relecture
+## 11. La relecture de Gautier (29 novembre au soir)
 
-Une question à la fois, la recommandation en premier.
+Six points, posés un à la fois, la recommandation en premier.
 
-1. **La frise** : « à la vitesse » (le plus rapide joue plus souvent, recommandé) ou « chacun une fois par manche ».
-2. **L'ultime** : une seule fois par combat (recommandé), ou autant de fois que la barre se remplit.
-3. **La barre** : les dégâts d'une brûlure ou d'un poison la chargent-ils (recommandé : oui) ?
-4. **Les six altérations qui changent de sens**, et les trois nouvelles : d'accord, ou certaines sont à revoir ?
-5. **Pas de statistique de défense** : d'accord ?
-6. **Les recharges de départ** (3 tours pour un sort standard, 6 pour le sort fort) : un bon point de départ ?
+1. **La frise** : à la vitesse, le plus rapide joue plus souvent.
+2. **L'ultime** : une seule fois par combat.
+3. **La barre** : les dégâts d'une brûlure, d'un poison ou d'un saignement la chargent, comme les autres dégâts.
+4. **Les altérations** : les changements de sens et les trois nouvelles sont acceptés, et il en ajoute. Ses mots : « on peut en rajouter qui baissent la resistance, les degats, qui etourdit carrement (comme le sommeil mais tapper ne reveille pas), qui a une chance sur X de le faire attaquer avec une comptetence qu'il n'a pas choisis (mais qui est dispo) etc... » D'où Vulnérable, Confus et l'étourdissement sur plusieurs tours ; la baisse des dégâts existe déjà (Affaiblissement, Désarmé).
+5. **La défense** : pas de statistique de défense ; la résistance se baisse par l'altération Vulnérable.
+6. **Les recharges de départ** : 3 tours pour un sort standard, 6 pour le sort fort ; à régler après ses vingt duels d'essai.
