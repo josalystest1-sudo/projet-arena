@@ -1,6 +1,7 @@
 ## Le banc d'essai graphique (docs/VISION.md § 4.2 : un personnage complet comme preuve avant la série). Un personnage
 ## dessiné par PixelLab (assets/personnages/<perso>/base.png une fois choisi, puis les candidats de la fiche, qu'un
 ## bouton fait défiler ; sans rien de tout cela, le dessin provisoire du jeu) est posé dans une salle
+## (avec base.png viennent ses animations : les bandes d'images de anim/, jouées l'une après l'autre)
 ## de pierre éclairée « façon Octopath » : une lumière chaude qu'on déplace au doigt, un clair de lune froid, l'ombre
 ## portée du personnage sur le sol, un relief calculé sur le sprite (la lumière accroche ses bords), de la poussière
 ## dans l'air, et un flou de profondeur en haut et en bas de l'image. Options : {perso: "archer"}.
@@ -9,6 +10,12 @@ extends Control
 const FICHE := "res://assets/personnages/%s/fiche.json"
 const BASE := "res://assets/personnages/%s/base.png"
 const CANDIDAT := "res://assets/personnages/%s/candidats/%s"
+## Une animation : une bande d'images côte à côte, et la même bande en relief (tools/pixellab.py animer).
+const ANIMATION := "res://assets/personnages/%s/anim/%s.png"
+const RELIEF := "res://assets/personnages/%s/anim/%s_relief.png"
+const IMAGES_PAR_SECONDE := 10.0
+## Une animation qui ne boucle pas reste un instant sur sa dernière image, puis recommence.
+const PAUSE_DE_FIN := 0.9
 ## La scène, en pixels du monde (un pixel du monde = un pixel du sprite).
 const LARGEUR := 540.0
 const HAUTEUR := 600.0
@@ -57,6 +64,12 @@ var images: Array[Dictionary] = []
 var montre := 0
 var etat: Label
 var bouton_candidat: Button
+## Les animations du sprite retenu : {id, nom, images, boucle, texture}. `joue` : celle qu'on voit, -1 pour la pose.
+var animations: Array[Dictionary] = []
+var joue := -1
+var image_jouee := 0
+var temps_image := 0.0
+var bouton_animation: Button
 var cadre: SubViewportContainer
 var monde: SubViewport
 var camera: Camera2D
@@ -103,11 +116,17 @@ func setup(p_app: ArenaApp, options: Dictionary) -> void:
 		bouton_candidat = UiKit.button("Suivant (%d/%d)" % [montre + 1, images.size()], _suivant, 50, 18)
 		bouton_candidat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		boutons.add_child(bouton_candidat)
+	if not animations.is_empty():
+		bouton_animation = UiKit.button("", _animation_suivante, 50, 18)
+		bouton_animation.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		boutons.add_child(bouton_animation)
 	var retour := UiKit.button("Retour", func(): app.show_screen("settings"), 50, 18)
 	retour.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	boutons.add_child(retour)
 	_cadrer()
 	etat.text = _texte_etat()
+	if not animations.is_empty():
+		jouer(0)
 
 
 func _nom() -> String:
@@ -129,6 +148,8 @@ func _texte_etat() -> String:
 	for a in fiche.get("animations", []):
 		animations.append(str(a["nom"]).to_lower())
 	var suite := "" if animations.is_empty() else " Animations à venir, après ton accord sur le sprite : %s." % ", ".join(animations)
+	if not animations.is_empty():
+		return "%s, dessiné par PixelLab, avec ses %d animations : le bouton « Animation » passe de l'une à l'autre." % [str(images[montre]["nom"]), animations.size()]
 	if vrai_sprite:
 		return "%s, dessiné par PixelLab." % str(images[montre]["nom"]) + suite
 	return "Dessin provisoire : le sprite de PixelLab n'est pas encore produit." + suite
@@ -271,7 +292,10 @@ func _charger_images() -> void:
 	var retenu := _lire_image(BASE % perso)
 	if retenu != null:
 		images.append({"nom": "Sprite retenu", "image": retenu})
-	var fichiers: Array = fiche.get("candidats", [])
+	# Une fois le sprite retenu, on ne montre plus les candidats : on joue ses animations.
+	var fichiers: Array = [] if retenu != null else fiche.get("candidats", [])
+	if retenu != null:
+		_charger_animations()
 	for i in range(fichiers.size()):
 		var lue := _lire_image(CANDIDAT % [perso, str(fichiers[i])])
 		if lue != null:
@@ -313,6 +337,11 @@ func montrer(i: int) -> void:
 	relief.normal_texture = ImageTexture.create_from_image(relief_de(image))
 	sprite.texture = relief
 	sprite.offset = -pieds_image
+	sprite.hframes = 1
+	sprite.frame = 0
+	for o in ombres:
+		o.hframes = 1
+		o.frame = 0
 	if lumiere != null:
 		_suivre_lumiere()
 	if bouton_vue != null:
@@ -326,6 +355,57 @@ func montrer(i: int) -> void:
 func _suivant() -> void:
 	app.sfx.play("clic")
 	montrer(montre + 1)
+
+
+## Les animations de la fiche dont la bande existe.
+func _charger_animations() -> void:
+	animations.clear()
+	var largeur := int(fiche.get("taille", [128, 128])[0])
+	for a in fiche.get("animations", []):
+		var chemin := ANIMATION % [perso, str(a["id"])]
+		var chemin_relief := RELIEF % [perso, str(a["id"])]
+		if not ResourceLoader.exists(chemin) or not ResourceLoader.exists(chemin_relief):
+			continue
+		var couleur := load(chemin) as Texture2D
+		var texture := CanvasTexture.new()
+		texture.diffuse_texture = couleur
+		texture.normal_texture = load(chemin_relief) as Texture2D
+		animations.append({"id": str(a["id"]), "nom": str(a["nom"]), "images": maxi(1, couleur.get_width() / largeur), "boucle": bool(a.get("boucle", false)), "couleur": couleur, "texture": texture})
+
+
+## Joue l'animation numéro i (la pose seule pour -1). Les images partent de la pose : même point d'appui des pieds.
+func jouer(i: int) -> void:
+	joue = i if i >= 0 and i < animations.size() else -1
+	image_jouee = 0
+	temps_image = 0.0
+	if joue < 0:
+		montrer(montre)
+	else:
+		var a: Dictionary = animations[joue]
+		sprite.texture = a["texture"]
+		sprite.hframes = int(a["images"])
+		sprite.frame = 0
+		for o in ombres:
+			o.texture = a["couleur"]
+			o.hframes = int(a["images"])
+			o.frame = 0
+	if bouton_animation != null:
+		bouton_animation.text = "Animation : %s" % (str(animations[joue]["nom"]).to_lower() if joue >= 0 else "pose")
+
+
+func _animation_suivante() -> void:
+	app.sfx.play("clic")
+	jouer(joue + 1 if joue + 1 < animations.size() else -1)
+
+
+## L'image à montrer après `ecoule` secondes : une boucle saute sa dernière image (la même que la première), une
+## animation simple tient sa dernière image le temps de la pause, puis recommence.
+static func image_au_temps(ecoule: float, nombre: int, boucle: bool) -> int:
+	var pas := int(floor(ecoule * IMAGES_PAR_SECONDE))
+	if boucle:
+		return pas % maxi(1, nombre - 1)
+	var cycle := nombre + int(ceil(PAUSE_DE_FIN * IMAGES_PAR_SECONDE))
+	return mini(pas % cycle, nombre - 1)
 
 
 static func provisoire(classe: String) -> Image:
@@ -405,6 +485,13 @@ func _process(delta: float) -> void:
 	lumiere.energy = ENERGIE * vacille
 	flamme.vacille = vacille
 	flamme.queue_redraw()
+	if joue >= 0:
+		temps_image += delta
+		var a: Dictionary = animations[joue]
+		image_jouee = image_au_temps(temps_image, int(a["images"]), bool(a["boucle"]))
+		sprite.frame = image_jouee
+		for o in ombres:
+			o.frame = image_jouee
 
 
 func _toucher(event: InputEvent) -> void:
