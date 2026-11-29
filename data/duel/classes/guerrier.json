@@ -1,0 +1,34 @@
+{
+	"nom": "Guerrier",
+	"facon": "Il encaisse et riposte.",
+	"sprite": "guerrier",
+	"pv": 890,
+	"puissance": 0.92,
+	"vitesse": 92,
+	"critique": 0.05,
+	"esquive": 0.03,
+	"passifs": [{"type": "riposte", "valeur": 0.2, "nom": "Riposte", "texte": "renvoie un cinquième des coups qu'il reçoit"}],
+	"kit": {
+		"base": {"nom": "Taillade", "texte": "Un coup d'épée.", "effets": [
+			{"type": "degats", "valeur": 55, "cible": "un_ennemi"}
+		]},
+		"s1": {"nom": "Fendoir", "texte": "Un grand coup sur une cible.", "effets": [
+			{"type": "degats", "valeur": 100, "cible": "un_ennemi"}
+		]},
+		"s2": {"nom": "Balayage", "texte": "Frappe tous les ennemis.", "effets": [
+			{"type": "degats", "valeur": 77, "cible": "tous_les_ennemis"}
+		]},
+		"s3": {"nom": "Garde", "texte": "Frappe à l'abri de son bouclier.", "effets": [
+			{"type": "barriere", "valeur": 40, "tours": 2, "cible": "soi"},
+			{"type": "degats", "valeur": 68, "cible": "un_ennemi"}
+		]},
+		"fort": {"nom": "Coup de bouclier", "texte": "Assomme : l'adversaire perd son prochain tour.", "effets": [
+			{"type": "degats", "valeur": 50, "cible": "un_ennemi"},
+			{"type": "etat", "nom": "etourdi", "tours": 1, "cible": "un_ennemi"}
+		]},
+		"ultime": {"nom": "Colère du rempart", "texte": "Un coup terrible, derrière un mur d'acier.", "effets": [
+			{"type": "barriere", "valeur": 75, "tours": 3, "cible": "soi"},
+			{"type": "degats", "valeur": 200, "cible": "un_ennemi"}
+		]}
+	}
+}
