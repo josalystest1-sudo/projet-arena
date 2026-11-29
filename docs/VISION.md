@@ -1,5 +1,8 @@
 # La vision du jeu — l'interview de Gautier du 1er novembre 2026
 
+> **REFONTE DU 29 NOVEMBRE 2026.** `docs/REFONTE.md` passe avant ce document pour le combat, le format et les rôles : le joueur joue seul, en duel, tous les personnages sont des combattants. Restent valables ici : l'économie (§ 8), les graphismes par preuve (§ 4.2 : l'Archer, le combat de profil, les effets), les cosmétiques, les guildes comme intention. À soumettre à Gautier (REFONTE § 9) : le public visé (« session du soir, systèmes profonds » ici, « le joueur mobile simple prime » le 29 novembre) et l'ordre « design, graphismes, équilibrage » avec une exception pour vérifier tôt le plaisir du nouveau combat.
+
+
 Ce document dit **ce que Gautier attend du jeu**, dans ses mots, et **ce que Claude en déduit pour le développer**. Il fait foi sur les intentions : quand un choix de game design, de graphisme ou d'équilibrage se pose et que le GDD ne tranche pas, on revient ici. Les règles précises restent dans `docs/GDD_V2.md` ; l'ordre du travail dans `docs/PLAN.md`.
 
 ## 1. Les réponses de Gautier

@@ -1,5 +1,8 @@
 # Projet Arena — Spécification du combat V2 : « l'Arbre vivant »
 
+> **CADUC COMME DIRECTION (refonte du 29 novembre 2026, `docs/REFONTE.md`).** Le combat V2 « l'Arbre vivant » est abandonné : roue du Destin, voies, jalons, extinction, résolution simultanée, absence de hasard. Ce document décrit encore le moteur présent dans le code, qui reste en place jusqu'à l'étape 10 de la refonte. Le nouveau combat (duel en 1 contre 1, vitesse, kit, recharges, hasard) sera décrit dans `docs/SPEC-COMBAT-V3.md` (étape 3). Ne pas améliorer le V2, ne pas s'en servir pour combler un vide.
+
+
 **Statut : spécification de référence, validée par Gautier le 28 octobre 2026.** Elle **remplace** la section « Combat » du GDD (compétences à recharge, 3 actives + 1 passif, vitesse) et les sections de `CLAUDE.md` qui en découlent. En cas de contradiction entre ce document et le GDD, `CLAUDE.md` ou le code existant, **ce document fait foi**.
 
 **À qui il s'adresse.** À Claude Code (Opus), qui doit l'implémenter **sans rien inventer**. Tout ce qui est décidé est écrit ici : règles, chiffres, ordre de résolution, données, interface, tests, critères d'équilibrage et plan de travail. Quand un point n'est pas couvert, la règle est : **prendre l'option la plus simple qui ne change aucune règle écrite ici, et la noter dans `docs/JOURNAL-COMBAT-V2.md`** (une ligne par choix, en français courant). Ne jamais ajouter de mécanique, de statistique, de hasard ou d'état qui ne figure pas ici.

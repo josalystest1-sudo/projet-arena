@@ -1,5 +1,8 @@
 # Plan de développement du GDD V2 (pour Claude Code)
 
+> **REMPLACÉ POUR LA SUITE (refonte du 29 novembre 2026).** L'ordre du travail est désormais `docs/REFONTE.md` § 10 (quatorze étapes, point d'arrêt à l'étape 7). Ce plan reste l'historique de ce qui a été construit.
+
+
 Écrit le 29 octobre 2026. Ce plan traduit `docs/GDD_V2.md` en PR, dans l'ordre. Il s'adresse à la conversation Claude Code (Opus) qui reprend le projet **depuis l'ordinateur de Gautier** (jamais dans le cloud : il ne veut pas consommer de crédits cloud).
 
 ## Raccord avec le combat V2 (ajouté par Claude Code le 29 octobre au soir)
