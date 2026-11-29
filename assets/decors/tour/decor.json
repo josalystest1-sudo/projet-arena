@@ -1,0 +1,23 @@
+{
+	"nom": "La Tour",
+	"outil": "create-image-pixflux (PixelLab), shading « detailed shading », detail « highly detailed », outline « selective outline »",
+	"style": "dark fantasy pixel art in the spirit of Blasphemous and Dead Cells, hand-placed shading, clean hard pixels, no blur, no text, no characters",
+	"mur": {
+		"taille": [
+			272,
+			128
+		],
+		"vue": "side",
+		"graine": 12,
+		"description": "the back wall of an ancient stone hall inside a great tower, seen straight on: large weathered stone blocks, a row of pointed arched alcoves with deep shadow, iron wall torches with warm orange flames, a tattered crimson banner, a stone ledge at the bottom; cool blue-violet stone with warm torch light"
+	},
+	"sol": {
+		"taille": [
+			128,
+			128
+		],
+		"vue": "high top-down",
+		"graine": 22,
+		"description": "seamless tileable texture of an old stone floor seen from directly above: large worn rectangular flagstones in muted warm grey and slate, thin dark joints, small cracks and chips, even soft lighting, no objects, no shadows"
+	}
+}

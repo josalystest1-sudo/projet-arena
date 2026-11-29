@@ -1,0 +1,18 @@
+{
+	"brulure": {
+		"fichier": "brulure.png",
+		"images": 8,
+		"ips": 10,
+		"taille": [
+			75,
+			133
+		],
+		"ancre": [
+			46,
+			123
+		],
+		"hauteur": 100,
+		"outil": "vfx (PixelLab), artiste « lite »",
+		"description": "Fire burning on a standing character: a looping flame effect on a transparent background, the effect alone with no character. Bright orange and yellow pixel-art flames rise from the feet to above the head of a figure about 100 pixels tall and 50 pixels wide, with a few embers floating up and a little dark smoke at the top. Chunky hard pixels, 8 frames, loops seamlessly."
+	}
+}

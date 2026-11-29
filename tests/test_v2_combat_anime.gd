@@ -71,3 +71,38 @@ func test_arene_de_profil() -> void:
 		for place in places:
 			assert_true(float(place[0]) > 0.55 and float(place[0]) < 0.95, "un monstre est à droite, dans l'arène")
 			assert_between(float(place[1]), 0.15, 0.85, "et à une hauteur visible")
+
+
+## Le décor dessiné : le mur du fond et le sol, posés derrière l'arène.
+func test_decor_de_combat() -> void:
+	assert_true(DecorCombat.creer("nulle part") == null, "un décor qui n'existe pas : le fond dessiné par le code")
+	var decor := DecorCombat.creer("tour")
+	assert_true(decor != null, "le décor de la Tour existe")
+	assert_true(decor.mur.get_width() * 2 >= 540, "le mur, en miroir, couvre la largeur de l'écran")
+	decor.poser(122.0, 550.0, 540.0)
+	assert_almost(decor.sol.position.y, 122.0, "le sol commence au pied du mur")
+	assert_almost(decor.sol.size.y, 428.0, "et va jusqu'en bas de l'arène")
+	decor.free()
+
+
+## Les effets des états : un effet par état, dessiné une fois, posé sur n'importe quelle cible.
+func test_effets_des_etats() -> void:
+	var effets := UnitView.effets()
+	assert_true(effets.has("brulure"), "la brûlure a son effet")
+	for id in effets:
+		var x: Dictionary = effets[id]
+		assert_true(donnees.etats.has(str(id)), "%s : un effet est celui d'un état du jeu" % id)
+		var texture := x["texture"] as Texture2D
+		assert_eq(texture.get_width(), int(x["images"]) * int(x["taille"][0]), "%s : une bande d'images" % id)
+		assert_eq(texture.get_height(), int(x["taille"][1]), "%s : à la hauteur annoncée" % id)
+		assert_true(float(x["ancre"][0]) <= float(x["taille"][0]) and float(x["ancre"][1]) <= float(x["taille"][1]), "%s : les pieds sont dans l'image" % id)
+	# Sur un personnage dessiné comme sur un dessin provisoire : le même effet, sans rien redessiner.
+	for sprite: String in ["archer", "guerrier"]:
+		var v := UnitView.make("b1", sprite, "Lui", 6.0, false)
+		v.poser_effet("brulure")
+		assert_true(v._vifs.has("brulure"), "%s : la brûlure se montre en grand quand elle est posée" % sprite)
+		v._process(UnitView.DUREE_VIF + 0.1)
+		assert_true(not v._vifs.has("brulure"), "%s : puis elle se réduit" % sprite)
+		v.poser_effet("un état sans effet")
+		assert_true(v._vifs.is_empty(), "%s : un état sans effet dessiné ne montre rien" % sprite)
+		v.free()

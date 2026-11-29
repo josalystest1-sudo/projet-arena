@@ -15,6 +15,8 @@ const ResolutionVue := preload("res://scenes/combat/resolution_view.gd")
 
 const HAUT := 52.0
 const HUD_H := 410.0
+## Le pied du mur du fond, en fraction de la hauteur de l'arène.
+const HORIZON := 0.14
 const OR := Color("e3b85f")
 const TEAL := Color("5cc8b8")
 const ROUGE := Color("d35b5b")
@@ -59,6 +61,8 @@ var verrouillee := false
 var chrono := -1.0
 var phase := "choix"
 var arene: Control
+## Le décor dessiné derrière l'arène (null : le fond dessiné par le code).
+var decor: DecorCombat
 var traits: Control
 var lbl_tour: Label
 var lbl_chrono: Label
@@ -107,6 +111,10 @@ func setup(p_app: ArenaApp, options: Dictionary) -> void:
 # --- Construction ------------------------------------------------------------------
 
 func _construire() -> void:
+	decor = DecorCombat.creer("tour")
+	if decor != null:
+		add_child(decor)
+		move_child(decor, 0)
 	arene = Control.new()
 	arene.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(arene)
@@ -200,6 +208,8 @@ func _placer() -> void:
 	arene.position = Vector2(0, HAUT)
 	arene.size = Vector2(size.x, size.y - HUD_H - arene.position.y)
 	traits.size = arene.size
+	if decor != null:
+		decor.poser(arene.position.y + arene.size.y * HORIZON, size.y - HUD_H, size.x)
 	var monstres: Array = []
 	for id in e.ordre:
 		if tour != null and id.begins_with("b"):
@@ -222,8 +232,8 @@ func _placer() -> void:
 func _draw() -> void:
 	# Le ciel et le sol de l'arène.
 	draw_rect(Rect2(Vector2.ZERO, size), NUIT)
-	# Vu de profil : un mur au fond, puis le sol jusqu'en bas.
-	var haut_sol := arene.position.y + arene.size.y * 0.14
+	# Vu de profil : un mur au fond, puis le sol jusqu'en bas (le décor dessiné les couvre quand il existe).
+	var haut_sol := arene.position.y + arene.size.y * HORIZON
 	for i in range(12):
 		var t := float(i) / 12.0
 		draw_rect(Rect2(0, t * haut_sol, size.x, haut_sol / 12.0 + 1.0), NUIT.lerp(Color("2a2140"), t * 0.8))

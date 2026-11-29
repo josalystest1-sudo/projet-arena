@@ -134,7 +134,8 @@ func _construire_sequence() -> void:
 		sequence.append(kos)
 
 
-## Un nombre à afficher pour un événement : [cible, texte, couleur, PV gagnés ou perdus, c'est un coup reçu], ou vide.
+## Un nombre à afficher pour un événement : [cible, texte, couleur, PV gagnés ou perdus, c'est un coup reçu,
+## l'état en cause s'il y en a un], ou vide.
 func _nombre(ev: Dictionary) -> Array:
 	var cible := str(ev["cible"])
 	match str(ev["type"]):
@@ -150,7 +151,7 @@ func _nombre(ev: Dictionary) -> Array:
 		"etat":
 			var detail := str(ev["detail"]).split(":")[0]
 			if e.defs_etats.has(detail):
-				return [cible, str(e.defs_etats[detail]["nom"]), VIOLET, 0, false]
+				return [cible, str(e.defs_etats[detail]["nom"]), VIOLET, 0, false, detail]
 		"egare":
 			return [cible, "Égaré", VIOLET, 0, false]
 		"purge":
@@ -160,7 +161,7 @@ func _nombre(ev: Dictionary) -> Array:
 		"tick":
 			if str(ev["detail"]) == "gardien":
 				return [cible, "+%d" % int(ev["valeur"]), TEAL, int(ev["valeur"]), false]
-			return [cible, "-%d %s" % [int(ev["valeur"]), e.defs_etats[str(ev["detail"])]["nom"].to_lower()], ROUGE, -int(ev["valeur"]), true]
+			return [cible, "-%d %s" % [int(ev["valeur"]), e.defs_etats[str(ev["detail"])]["nom"].to_lower()], ROUGE, -int(ev["valeur"]), true, str(ev["detail"])]
 	return []
 
 
@@ -270,6 +271,9 @@ func _jouer_scene() -> void:
 				v.flottant(str(n[1]), n[2])
 				v.pv = clampi(v.pv + int(n[3]), 0, v.pv_max)
 				coup = coup or bool(n[4])
+				if n.size() > 5:
+					# Un état posé, ou un état qui fait mal : son effet sur la cible.
+					v.poser_effet(str(n[5]))
 			if coup:
 				v.subir()
 	_scene = reste
