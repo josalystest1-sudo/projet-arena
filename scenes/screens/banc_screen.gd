@@ -2,7 +2,8 @@
 ## dessiné par PixelLab (assets/personnages/<perso>/base.png une fois choisi, puis les candidats de la fiche, qu'un
 ## bouton fait défiler ; sans rien de tout cela, le dessin provisoire du jeu) est posé dans une salle
 ## (avec base.png viennent ses animations : les bandes d'images de anim/, jouées l'une après l'autre ; une animation
-## qui a une « fleche » dans la fiche fait partir une flèche, dessinée par le code, à l'image indiquée)
+## qui a une « fleche » dans la fiche fait partir une flèche à l'image indiquée ; « aura », « avance » et « impact »
+## ajoutent l'aura du tir chargé, le déplacement de la roulade et l'éclat d'un coup reçu)
 ## de pierre éclairée « façon Octopath » : une lumière chaude qu'on déplace au doigt, un clair de lune froid, l'ombre
 ## portée du personnage sur le sol, un relief calculé sur le sprite (la lumière accroche ses bords), de la poussière
 ## dans l'air, et un flou de profondeur en haut et en bas de l'image. Options : {perso: "archer"}.
@@ -14,6 +15,7 @@ const CANDIDAT := "res://assets/personnages/%s/candidats/%s"
 ## Une animation : une bande d'images côte à côte, et la même bande en relief (tools/pixellab.py animer).
 const ANIMATION := "res://assets/personnages/%s/anim/%s.png"
 const RELIEF := "res://assets/personnages/%s/anim/%s_relief.png"
+const FLECHE := "res://assets/personnages/%s/fleche.png"
 const IMAGES_PAR_SECONDE := 10.0
 ## Une animation qui ne boucle pas reste un instant sur sa dernière image, puis recommence.
 const PAUSE_DE_FIN := 0.9
@@ -72,6 +74,16 @@ var image_jouee := 0
 var temps_image := 0.0
 var bouton_animation: Button
 var premier_plan: Node2D
+## Les effets du jeu autour des images : la flèche qui vole, l'aura du tir chargé, le pas de côté (la roulade avance,
+## un coup reçu fait reculer), l'éclair et la secousse d'un coup.
+var texture_fleche: Texture2D
+var lueur: Lueur
+var pas_de_cote := Vector2.ZERO
+var fige := -1.0
+var eclair := 0.0
+var secousse := 0.0
+var recul := 0.0
+var recul_pixels := 0.0
 var cadre: SubViewportContainer
 var monde: SubViewport
 var camera: Camera2D
@@ -128,7 +140,13 @@ func setup(p_app: ArenaApp, options: Dictionary) -> void:
 	_cadrer()
 	etat.text = _texte_etat()
 	if not animations.is_empty():
-		jouer(0)
+		# « animation » : celle qu'on veut voir d'abord ; « fige » : arrêtée à cet instant (en secondes), pour une capture.
+		var voulue := 0
+		for i in range(animations.size()):
+			if str(animations[i]["id"]) == str(options.get("animation", "")):
+				voulue = i
+		jouer(voulue)
+		fige = float(options.get("fige", -1.0))
 
 
 func _nom() -> String:
@@ -363,6 +381,7 @@ func _suivant() -> void:
 ## Les animations de la fiche dont la bande existe.
 func _charger_animations() -> void:
 	animations.clear()
+	texture_fleche = load(FLECHE % perso) as Texture2D if ResourceLoader.exists(FLECHE % perso) else null
 	var largeur := int(fiche.get("taille", [128, 128])[0])
 	for a in fiche.get("animations", []):
 		var chemin := ANIMATION % [perso, str(a["id"])]
@@ -373,14 +392,22 @@ func _charger_animations() -> void:
 		var texture := CanvasTexture.new()
 		texture.diffuse_texture = couleur
 		texture.normal_texture = load(chemin_relief) as Texture2D
-		animations.append({"id": str(a["id"]), "nom": str(a["nom"]), "images": maxi(1, couleur.get_width() / largeur), "boucle": bool(a.get("boucle", false)), "fleche": a.get("fleche", {}), "couleur": couleur, "texture": texture})
+		animations.append({"id": str(a["id"]), "nom": str(a["nom"]), "images": maxi(1, couleur.get_width() / largeur), "boucle": bool(a.get("boucle", false)), "fleche": a.get("fleche", {}), "couleur": couleur, "texture": texture,
+			"ips": float(a.get("ips", IMAGES_PAR_SECONDE)), "entiere": str(a.get("methode", "")) == "squelette",
+			"aura": a.get("aura", {}), "avance": a.get("avance", {}), "impact": a.get("impact", {})})
 
 
 ## Joue l'animation numéro i (la pose seule pour -1). Les images partent de la pose : même point d'appui des pieds.
 func jouer(i: int) -> void:
 	joue = i if i >= 0 and i < animations.size() else -1
-	image_jouee = 0
+	image_jouee = -1
 	temps_image = 0.0
+	eclair = 0.0
+	secousse = 0.0
+	recul = 0.0
+	_decaler(Vector2.ZERO)
+	if lueur != null:
+		lueur.force = 0.0
 	if joue < 0:
 		montrer(montre)
 	else:
@@ -401,10 +428,47 @@ func jouer(i: int) -> void:
 func tirer(fleche: Dictionary) -> Fleche:
 	var f := Fleche.new()
 	f.chargee = bool(fleche.get("chargee", false))
-	f.position = PIEDS - pieds_image + Vector2(float(fleche.get("x", 0)), float(fleche.get("y", 0)))
+	f.texture = texture_fleche
+	# « x », « y » : l'encoche de la flèche sur la corde (le haut du fût), en pixels du sprite.
+	f.position = _coin() + Vector2(float(fleche.get("x", 0)), float(fleche.get("y", 0)) - 3.0)
 	monde.add_child(f)
 	monde.move_child(f, premier_plan.get_index())
 	return f
+
+
+## Un coup reçu ({image, x, y, recul}) : un éclat à l'endroit touché, un éclair blanc sur le personnage, une secousse
+## de la vue, et le personnage recule de quelques pixels avant de revenir.
+func frapper(impact: Dictionary) -> Eclat:
+	eclair = 0.1
+	secousse = 0.25
+	recul = 1.0
+	recul_pixels = float(impact.get("recul", 6))
+	var e := Eclat.new()
+	e.position = _coin() + Vector2(float(impact.get("x", 64)), float(impact.get("y", 64)))
+	monde.add_child(e)
+	monde.move_child(e, premier_plan.get_index())
+	return e
+
+
+## Le coin haut gauche de l'image du personnage, dans la scène.
+func _coin() -> Vector2:
+	return PIEDS + pas_de_cote - pieds_image
+
+
+func _decaler(ou: Vector2) -> void:
+	if ou.is_equal_approx(pas_de_cote) or sprite == null:
+		return
+	pas_de_cote = ou
+	sprite.position = PIEDS + pas_de_cote
+	if lumiere != null:
+		_suivre_lumiere()
+
+
+## Où en est l'animation, en images (avec des fractions) : pour les effets qui grandissent entre deux images.
+static func avancee(ecoule: float, nombre: int, boucle: bool, ips: float, entiere: bool) -> float:
+	if boucle:
+		return fmod(ecoule * ips, float(maxi(1, nombre if entiere else nombre - 1)))
+	return fmod(ecoule * ips, float(nombre) + ceilf(PAUSE_DE_FIN * ips))
 
 
 func _animation_suivante() -> void:
@@ -412,13 +476,14 @@ func _animation_suivante() -> void:
 	jouer(joue + 1 if joue + 1 < animations.size() else -1)
 
 
-## L'image à montrer après `ecoule` secondes : une boucle saute sa dernière image (la même que la première), une
-## animation simple tient sa dernière image le temps de la pause, puis recommence.
-static func image_au_temps(ecoule: float, nombre: int, boucle: bool) -> int:
-	var pas := int(floor(ecoule * IMAGES_PAR_SECONDE))
+## L'image à montrer après `ecoule` secondes, à `ips` images par seconde : une boucle par texte saute sa dernière
+## image (la même que la première), une boucle `entiere` (par squelette) les joue toutes ; une animation simple tient
+## sa dernière image le temps de la pause, puis recommence.
+static func image_au_temps(ecoule: float, nombre: int, boucle: bool, ips: float = IMAGES_PAR_SECONDE, entiere: bool = false) -> int:
+	var pas := int(floor(ecoule * ips))
 	if boucle:
-		return pas % maxi(1, nombre - 1)
-	var cycle := nombre + int(ceil(PAUSE_DE_FIN * IMAGES_PAR_SECONDE))
+		return pas % maxi(1, nombre if entiere else nombre - 1)
+	var cycle := nombre + int(ceil(PAUSE_DE_FIN * ips))
 	return mini(pas % cycle, nombre - 1)
 
 
@@ -500,16 +565,52 @@ func _process(delta: float) -> void:
 	flamme.vacille = vacille
 	flamme.queue_redraw()
 	if joue >= 0:
-		temps_image += delta
+		temps_image = fige if fige >= 0.0 else temps_image + delta
 		var a: Dictionary = animations[joue]
-		var image := image_au_temps(temps_image, int(a["images"]), bool(a["boucle"]))
-		var fleche: Dictionary = a["fleche"]
-		if image != image_jouee and not fleche.is_empty() and image == int(fleche["image"]):
-			tirer(fleche)
+		var nombre := int(a["images"])
+		var ips := float(a["ips"])
+		var image := image_au_temps(temps_image, nombre, bool(a["boucle"]), ips, bool(a["entiere"]))
+		var ou := avancee(temps_image, nombre, bool(a["boucle"]), ips, bool(a["entiere"]))
+		if image != image_jouee:
+			var fleche: Dictionary = a["fleche"]
+			if not fleche.is_empty() and image == int(fleche["image"]):
+				tirer(fleche)
+			var impact: Dictionary = a["impact"]
+			if not impact.is_empty() and image == int(impact["image"]):
+				frapper(impact)
 		image_jouee = image
 		sprite.frame = image_jouee
 		for o in ombres:
 			o.frame = image_jouee
+		# L'aura du tir chargé : elle grandit tant qu'il bande l'arc, et part avec la flèche.
+		var aura: Dictionary = a["aura"]
+		if not aura.is_empty() and lueur == null:
+			lueur = Lueur.new()
+			monde.add_child(lueur)
+			monde.move_child(lueur, premier_plan.get_index())
+		if lueur != null:
+			lueur.force = 0.0
+			if not aura.is_empty() and ou >= float(aura["de"]) and ou < float(aura["a"]) + 1.0:
+				lueur.force = clampf((ou - float(aura["de"])) / maxf(1.0, float(aura["a"]) - float(aura["de"])), 0.1, 1.0)
+				lueur.longueur = float(aura.get("longueur", 70))
+				lueur.position = _coin() + Vector2(float(aura["x"]), float(aura["y"]))
+		# Le pas de côté : la roulade avance pendant qu'il roule ; un coup reçu le fait reculer un instant.
+		var voulu := Vector2.ZERO
+		var avance: Dictionary = a["avance"]
+		if not avance.is_empty():
+			var t := clampf((ou - float(avance["de"])) / maxf(1.0, float(avance["a"]) - float(avance["de"])), 0.0, 1.0)
+			voulu.x = float(avance["pixels"]) * t * t * (3.0 - 2.0 * t)
+		if recul > 0.0:
+			recul = maxf(0.0, recul - delta / 0.35)
+			voulu.x -= recul_pixels * recul * recul
+		_decaler(voulu.round())
+	# L'éclair et la secousse d'un coup reçu.
+	if eclair > 0.0 or sprite.self_modulate != Color.WHITE:
+		eclair = maxf(0.0, eclair - delta)
+		sprite.self_modulate = Color.WHITE.lerp(Color(4.0, 4.0, 4.0), clampf(eclair / 0.1, 0.0, 1.0))
+	if secousse > 0.0 or camera.offset != Vector2.ZERO:
+		secousse = maxf(0.0, secousse - delta)
+		camera.offset = Vector2(sin(temps * 97.0), cos(temps * 71.0)) * 5.0 * (secousse / 0.25)
 
 
 func _toucher(event: InputEvent) -> void:
@@ -535,14 +636,15 @@ func deplacer_lumiere(ou: Vector2) -> void:
 ## L'ombre portée s'allonge à l'opposé de la lumière ; plus la lumière est basse, plus l'ombre est longue.
 func _suivre_lumiere() -> void:
 	flamme.position = lumiere.position
-	var ecart := PIEDS - lumiere.position
+	var pieds := PIEDS + pas_de_cote
+	var ecart := pieds - lumiere.position
 	var haut := maxf(ecart.y, 60.0)
 	var penche := clampf(ecart.x / haut, -1.6, 1.6) * 0.75
 	var longueur := clampf(0.26 + 70.0 / haut * 0.22, 0.26, 0.62)
 	for i in range(ombres.size()):
 		var bord := 1.0 + i * 0.045
-		ombres[i].transform = Transform2D(Vector2(bord, 0), Vector2(-penche * bord, -longueur * bord), PIEDS + Vector2(0, 1))
-	contact.position = PIEDS
+		ombres[i].transform = Transform2D(Vector2(bord, 0), Vector2(-penche * bord, -longueur * bord), pieds + Vector2(0, 1))
+	contact.position = pieds
 
 
 func _changer_vue() -> void:
@@ -656,18 +758,31 @@ class Decor:
 		draw_rect(Rect2(gauche, HORIZON - 3, droite - gauche, 5), Color(0, 0, 0, 0.35))
 
 
-## Une flèche qui file vers la droite : le fût, la pointe d'or, l'empennage rouge ; chargée, elle brille et laisse
-## une traînée. Dessin provisoire, par le code.
+## Une flèche qui file vers la droite : le sprite de la flèche (assets/personnages/<perso>/fleche.png, la même que
+## celle qu'on voit sur la corde), deux images fantômes derrière elle pour la vitesse. Chargée, elle porte une aura
+## dorée et laisse une traînée d'étincelles. Sans sprite : un trait dessiné par le code.
 class Fleche:
 	extends Node2D
 
 	const VITESSE := 640.0
 	var chargee := false
+	var texture: Texture2D
+	var lueur: Lueur
 
 	func _init() -> void:
 		var plat := CanvasItemMaterial.new()
 		plat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 		material = plat
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
+	func _ready() -> void:
+		if chargee:
+			lueur = Lueur.new()
+			lueur.longueur = float(texture.get_width()) if texture != null else 29.0
+			lueur.en_vol = true
+			lueur.force = 1.0
+			lueur.position = Vector2(0, 3)
+			add_child(lueur)
 
 	func _process(delta: float) -> void:
 		position.x += VITESSE * (1.25 if chargee else 1.0) * delta
@@ -675,15 +790,97 @@ class Fleche:
 			queue_free()
 
 	func _draw() -> void:
-		if chargee:
-			for i in range(5):
-				draw_rect(Rect2(-14.0 - i * 13.0, -1.0, 13.0, 3.0), Color(1.0, 0.86, 0.45, 0.55 - i * 0.1))
-			draw_circle(Vector2(25, 0.5), 7.0, Color(1.0, 0.85, 0.4, 0.28))
-			draw_circle(Vector2(25, 0.5), 4.0, Color(1.0, 0.95, 0.7, 0.5))
-		draw_rect(Rect2(0, 0, 24, 1), Color("ffe9a8") if chargee else Color("6b4a32"))
-		draw_rect(Rect2(0, -1, 5, 1), Color("b03a3a"))
-		draw_rect(Rect2(0, 1, 5, 1), Color("b03a3a"))
-		draw_colored_polygon(PackedVector2Array([Vector2(24, -2), Vector2(29, 0.5), Vector2(24, 3)]), Color("ffd98a") if chargee else Color("d9b45a"))
+		if texture != null:
+			draw_texture(texture, Vector2(-44, 0), Color(1, 1, 1, 0.14))
+			draw_texture(texture, Vector2(-22, 0), Color(1, 1, 1, 0.32))
+			draw_texture(texture, Vector2.ZERO)
+			return
+		draw_rect(Rect2(0, 3, 24, 1), Color("6b4a32"))
+		draw_rect(Rect2(0, 2, 5, 1), Color("b03a3a"))
+		draw_rect(Rect2(0, 4, 5, 1), Color("b03a3a"))
+		draw_colored_polygon(PackedVector2Array([Vector2(24, 1), Vector2(29, 3.5), Vector2(24, 6)]), Color("d9b45a"))
+
+
+## L'aura dorée du tir chargé, dessinée en gros pixels et ajoutée à l'image : une lueur le long de la flèche, un halo
+## qui bat sur la pointe, des étincelles qui convergent vers elle (pendant la charge) ou qui restent en traînée
+## (en vol). `force` va de 0 à 1 : l'aura grandit tant qu'il bande l'arc. L'origine est l'encoche de la flèche.
+class Lueur:
+	extends Node2D
+
+	var longueur := 70.0
+	var force := 0.0
+	var en_vol := false
+	var temps := 0.0
+
+	func _init() -> void:
+		var ajoute := CanvasItemMaterial.new()
+		ajoute.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+		ajoute.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		material = ajoute
+
+	func _process(delta: float) -> void:
+		temps += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		if force <= 0.0:
+			return
+		var bat := 0.75 + 0.25 * sin(temps * 17.0)
+		# La lueur le long du fût : trois épaisseurs, de plus en plus pâles.
+		for k in range(3):
+			draw_rect(Rect2(6, -1 - k * 2, longueur - 6, 4 + k * 4), Color(1.0, 0.78, 0.3, 0.11 * force * bat))
+		draw_rect(Rect2(10, 0, longueur - 12, 2), Color(1.0, 0.93, 0.6, 0.5 * force))
+		# Le halo de la pointe : des losanges emboîtés.
+		var pointe := Vector2(longueur - 3, 1)
+		var rayon := (4.0 + 9.0 * force) * (0.85 + 0.15 * bat)
+		for k in range(3):
+			var r := floorf(rayon * (1.0 - k * 0.3))
+			draw_colored_polygon(PackedVector2Array([pointe + Vector2(-r, 0), pointe + Vector2(0, -r), pointe + Vector2(r, 0), pointe + Vector2(0, r)]),
+				Color(1.0, 0.82 + k * 0.06, 0.35 + k * 0.2, 0.16 * force))
+		# Les étincelles : de gros pixels, posés sur la grille.
+		for i in range(14):
+			var phase := fmod(temps * (1.5 + (i % 3) * 0.35) + i * 0.37, 1.0)
+			var angle := i * 2.399 + (0.0 if en_vol else temps * 0.8)
+			var ou: Vector2
+			var alpha := force
+			if en_vol:
+				ou = Vector2(-phase * 70.0 - 4.0, sin(i * 1.7 + temps * 9.0) * (2.0 + phase * 7.0) + 1.0)
+				alpha *= 1.0 - phase
+			else:
+				ou = pointe + Vector2(cos(angle), sin(angle) * 0.8) * (4.0 + 30.0 * force * (1.0 - phase))
+				alpha *= 0.35 + 0.65 * phase
+			var taille := 2.0 if i % 4 == 0 else 1.0
+			draw_rect(Rect2(floorf(ou.x), floorf(ou.y), taille, taille), Color(1.0, 0.9, 0.55, 0.85 * alpha))
+
+
+## L'éclat d'un coup reçu : une étoile blanche qui s'ouvre et s'éteint en un quart de seconde.
+class Eclat:
+	extends Node2D
+
+	const DUREE := 0.22
+	var age := 0.0
+
+	func _init() -> void:
+		var ajoute := CanvasItemMaterial.new()
+		ajoute.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+		ajoute.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		material = ajoute
+
+	func _process(delta: float) -> void:
+		age += delta
+		if age >= DUREE:
+			queue_free()
+		queue_redraw()
+
+	func _draw() -> void:
+		var t := clampf(age / DUREE, 0.0, 1.0)
+		var long := 6.0 + 26.0 * t
+		var alpha := 1.0 - t
+		for i in range(8):
+			var sens := Vector2.from_angle(i * TAU / 8.0 + 0.2)
+			var portee := long * (1.0 if i % 2 == 0 else 0.6)
+			draw_line(sens * (3.0 + 8.0 * t), sens * portee, Color(1.0, 0.95, 0.8, alpha), 2.0)
+		draw_circle(Vector2.ZERO, 7.0 * (1.0 - t), Color(1.0, 1.0, 0.9, 0.8 * alpha))
 
 
 ## La flamme qu'on déplace : un cœur clair et un halo, ajoutés à l'image.
