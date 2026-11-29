@@ -215,6 +215,7 @@ Trois volontés de Gautier, compatibles : celui qui a eu la chance d'un grand ob
 
 - **XP** : duels (toujours la plus rapide), étages de la Tour (y compris rejoués), sélection comme Écho, donjons, revenu passif, trois objectifs du jour (bonus). Courbe : 20 à 60 min par niveau au début. **[Décidé ; objectifs du jour : Proposé]** Fait (PR #63) : trois objectifs par jour tirés avec la date (`data/objectifs.json`), réclamés au Tableau.
 - **Boutique** : skins de lignée, animations, poses, titres, modèles de bannière. Rien d'autre. **[Décidé]**
+- **Les cosmétiques en trois étages** : les **teintures** (les couleurs changées par le code sur toutes les animations, automatiques), les **effets** communs à toutes les classes (auras, traînées, effets de Clé, cadres, titres, bannières) et les **tenues complètes** redessinées par classe (plus rares, plus chères). Une tenue n'est jamais commune à plusieurs classes : un thème se décline classe par classe. **[Décidé]** (Gautier, 29 novembre 2026 ; `docs/VISION.md` § 4.2)
 
 ## 11. Les écrans et la navigation **[Décidé dans le principe ; détail : Proposé]**
 
