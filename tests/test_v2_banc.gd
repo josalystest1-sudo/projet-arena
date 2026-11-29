@@ -54,6 +54,12 @@ func test_animations_de_l_archer() -> void:
 		# PixelLab rend la pose de départ puis les images demandées.
 		assert_eq(bande.get_width() / largeur, int(a["images"]) + 1, "%s : la pose puis ses images" % id)
 		assert_eq(relief.get_size(), bande.get_size(), "%s : un relief par image" % id)
+		# Une flèche part d'une image qui existe, d'un point du sprite.
+		if a.has("fleche"):
+			assert_between(float(a["fleche"]["image"]), 1.0, float(a["images"]), "%s : la flèche part pendant l'animation" % id)
+			assert_between(float(a["fleche"]["x"]), 0.0, float(largeur), "%s : la flèche part du sprite" % id)
+			assert_between(float(a["fleche"]["y"]), 0.0, float(hauteur), "%s : la flèche part du sprite" % id)
+	assert_true(fiche["animations"][1].has("fleche") and fiche["animations"][2].has("fleche"), "les deux tirs font partir une flèche")
 	# Le pas des images : une boucle saute sa dernière image, une animation simple tient la dernière puis recommence.
 	assert_eq(Banc.image_au_temps(0.0, 9, true), 0, "une boucle part de la première image")
 	assert_eq(Banc.image_au_temps(0.75, 9, true), 7, "elle avance de dix images par seconde")

@@ -1,7 +1,8 @@
 ## Le banc d'essai graphique (docs/VISION.md § 4.2 : un personnage complet comme preuve avant la série). Un personnage
 ## dessiné par PixelLab (assets/personnages/<perso>/base.png une fois choisi, puis les candidats de la fiche, qu'un
 ## bouton fait défiler ; sans rien de tout cela, le dessin provisoire du jeu) est posé dans une salle
-## (avec base.png viennent ses animations : les bandes d'images de anim/, jouées l'une après l'autre)
+## (avec base.png viennent ses animations : les bandes d'images de anim/, jouées l'une après l'autre ; une animation
+## qui a une « fleche » dans la fiche fait partir une flèche, dessinée par le code, à l'image indiquée)
 ## de pierre éclairée « façon Octopath » : une lumière chaude qu'on déplace au doigt, un clair de lune froid, l'ombre
 ## portée du personnage sur le sol, un relief calculé sur le sprite (la lumière accroche ses bords), de la poussière
 ## dans l'air, et un flou de profondeur en haut et en bas de l'image. Options : {perso: "archer"}.
@@ -70,6 +71,7 @@ var joue := -1
 var image_jouee := 0
 var temps_image := 0.0
 var bouton_animation: Button
+var premier_plan: Node2D
 var cadre: SubViewportContainer
 var monde: SubViewport
 var camera: Camera2D
@@ -231,7 +233,8 @@ func _monter_scene(parent: Control) -> void:
 	poussiere.material = _ajoute()
 	monde.add_child(poussiere)
 
-	monde.add_child(PremierPlan.new())
+	premier_plan = PremierPlan.new()
+	monde.add_child(premier_plan)
 	_suivre_lumiere()
 
 
@@ -370,7 +373,7 @@ func _charger_animations() -> void:
 		var texture := CanvasTexture.new()
 		texture.diffuse_texture = couleur
 		texture.normal_texture = load(chemin_relief) as Texture2D
-		animations.append({"id": str(a["id"]), "nom": str(a["nom"]), "images": maxi(1, couleur.get_width() / largeur), "boucle": bool(a.get("boucle", false)), "couleur": couleur, "texture": texture})
+		animations.append({"id": str(a["id"]), "nom": str(a["nom"]), "images": maxi(1, couleur.get_width() / largeur), "boucle": bool(a.get("boucle", false)), "fleche": a.get("fleche", {}), "couleur": couleur, "texture": texture})
 
 
 ## Joue l'animation numéro i (la pose seule pour -1). Les images partent de la pose : même point d'appui des pieds.
@@ -391,6 +394,17 @@ func jouer(i: int) -> void:
 			o.frame = 0
 	if bouton_animation != null:
 		bouton_animation.text = "Animation : %s" % (str(animations[joue]["nom"]).to_lower() if joue >= 0 else "pose")
+
+
+## Fait partir une flèche du point du sprite que la fiche indique ({image, x, y, chargee}). Dans le vrai combat,
+## elle ira jusqu'à sa cible ; ici elle traverse la scène.
+func tirer(fleche: Dictionary) -> Fleche:
+	var f := Fleche.new()
+	f.chargee = bool(fleche.get("chargee", false))
+	f.position = PIEDS - pieds_image + Vector2(float(fleche.get("x", 0)), float(fleche.get("y", 0)))
+	monde.add_child(f)
+	monde.move_child(f, premier_plan.get_index())
+	return f
 
 
 func _animation_suivante() -> void:
@@ -488,7 +502,11 @@ func _process(delta: float) -> void:
 	if joue >= 0:
 		temps_image += delta
 		var a: Dictionary = animations[joue]
-		image_jouee = image_au_temps(temps_image, int(a["images"]), bool(a["boucle"]))
+		var image := image_au_temps(temps_image, int(a["images"]), bool(a["boucle"]))
+		var fleche: Dictionary = a["fleche"]
+		if image != image_jouee and not fleche.is_empty() and image == int(fleche["image"]):
+			tirer(fleche)
+		image_jouee = image
 		sprite.frame = image_jouee
 		for o in ombres:
 			o.frame = image_jouee
@@ -636,6 +654,36 @@ class Decor:
 			pas *= 1.42
 			bande += 1
 		draw_rect(Rect2(gauche, HORIZON - 3, droite - gauche, 5), Color(0, 0, 0, 0.35))
+
+
+## Une flèche qui file vers la droite : le fût, la pointe d'or, l'empennage rouge ; chargée, elle brille et laisse
+## une traînée. Dessin provisoire, par le code.
+class Fleche:
+	extends Node2D
+
+	const VITESSE := 640.0
+	var chargee := false
+
+	func _init() -> void:
+		var plat := CanvasItemMaterial.new()
+		plat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+		material = plat
+
+	func _process(delta: float) -> void:
+		position.x += VITESSE * (1.25 if chargee else 1.0) * delta
+		if position.x > LARGEUR + 460.0:
+			queue_free()
+
+	func _draw() -> void:
+		if chargee:
+			for i in range(5):
+				draw_rect(Rect2(-14.0 - i * 13.0, -1.0, 13.0, 3.0), Color(1.0, 0.86, 0.45, 0.55 - i * 0.1))
+			draw_circle(Vector2(25, 0.5), 7.0, Color(1.0, 0.85, 0.4, 0.28))
+			draw_circle(Vector2(25, 0.5), 4.0, Color(1.0, 0.95, 0.7, 0.5))
+		draw_rect(Rect2(0, 0, 24, 1), Color("ffe9a8") if chargee else Color("6b4a32"))
+		draw_rect(Rect2(0, -1, 5, 1), Color("b03a3a"))
+		draw_rect(Rect2(0, 1, 5, 1), Color("b03a3a"))
+		draw_colored_polygon(PackedVector2Array([Vector2(24, -2), Vector2(29, 0.5), Vector2(24, 3)]), Color("ffd98a") if chargee else Color("d9b45a"))
 
 
 ## La flamme qu'on déplace : un cœur clair et un halo, ajoutés à l'image.
