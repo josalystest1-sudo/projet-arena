@@ -26,7 +26,7 @@ const NAV_HEIGHT := 74.0
 ## Les onglets de la barre du bas : identifiant d'écran, texte ; un identifiant sans écran est grisé (le Chat, phase 5).
 const NAV := [["ville", "Ville"], ["chat", "Chat"], ["profile", "Profil"]]
 ## Les écrans sans barre du bas (plein écran) ; tous les autres la montrent, l'onglet Ville allumé quand ils en viennent.
-const SANS_NAV := ["creation", "versus", "combat", "fin"]
+const SANS_NAV := ["creation", "versus", "combat", "fin", "duel"]
 const SCREENS := {
 	"creation": preload("res://scenes/screens/creation_screen.gd"),
 	"ville": preload("res://scenes/screens/ville_screen.gd"),
@@ -48,6 +48,7 @@ const SCREENS := {
 	"guilde": preload("res://scenes/screens/guilde_screen.gd"),
 	"carte": preload("res://scenes/screens/carte_screen.gd"),
 	"banc": preload("res://scenes/screens/banc_screen.gd"),
+	"duel": preload("res://scenes/screens/duel_screen.gd"),
 }
 
 var data: Donnees

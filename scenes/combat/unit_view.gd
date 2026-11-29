@@ -49,6 +49,8 @@ var cible_alliee := false
 var cle_prete := false
 ## Un boss de donjon verrouillé par un palier (GDD V2, § 8.5) : une étiquette rouge.
 var verrou := false
+## La barre d'ultime du duel, de 0 à 100 (-1 : pas de barre). Visible de tous, sous la barre de PV.
+var barre_ultime := -1.0
 var _t := 0.0
 var _phase := 0.0
 var _appui := -1.0
@@ -386,6 +388,15 @@ func _draw() -> void:
 		draw_string(police, Vector2(rv.position.x, rv.position.y + 17.0), texte_v, HORIZONTAL_ALIGNMENT_CENTER, lv, 15, Color.WHITE)
 	# La plaque : PV.
 	var y := rs.end.y + 4.0
+	if barre_ultime >= 0.0:
+		# La barre d'ultime : dorée, elle bat quand elle est pleine.
+		var l_ult := minf(size.x - 8.0, maxf(rs.size.x, 110.0))
+		var x_ult := (size.x - l_ult) / 2.0
+		var pleine := barre_ultime >= 100.0
+		draw_rect(Rect2(x_ult, y + 10.0, l_ult, 5.0), Color("0f0e17"))
+		draw_rect(Rect2(x_ult, y + 10.0, l_ult * clampf(barre_ultime / 100.0, 0.0, 1.0), 5.0), Color("ffe08a") if pleine else Color("b8923f"))
+		if pleine:
+			draw_rect(Rect2(x_ult, y + 10.0, l_ult, 5.0).grow(1.0 + pouls), Color(OR, 0.9), false, 1.5)
 	var largeur := minf(size.x - 8.0, maxf(rs.size.x, 110.0))
 	var x0 := (size.x - largeur) / 2.0
 	draw_rect(Rect2(x0, y, largeur, 8.0), Color("0f0e17"))
@@ -405,8 +416,9 @@ func _draw() -> void:
 	var affiche := nom
 	while affiche.length() > 3 and police.get_string_size(affiche, HORIZONTAL_ALIGNMENT_LEFT, -1, taille_nom).x > place:
 		affiche = affiche.substr(0, affiche.length() - 2) + "."
-	draw_string(police, Vector2(x0, y + 22.0), affiche, HORIZONTAL_ALIGNMENT_LEFT, place, taille_nom, TEXTE)
-	draw_string(police, Vector2(x0, y + 22.0), texte_pv, HORIZONTAL_ALIGNMENT_RIGHT, largeur, 14, Color("aaa49b"))
+	var y_nom := y + 22.0 + (8.0 if barre_ultime >= 0.0 else 0.0)
+	draw_string(police, Vector2(x0, y_nom), affiche, HORIZONTAL_ALIGNMENT_LEFT, place, taille_nom, TEXTE)
+	draw_string(police, Vector2(x0, y_nom), texte_pv, HORIZONTAL_ALIGNMENT_RIGHT, largeur, 14, Color("aaa49b"))
 	# Les pastilles : menaces, puis états.
 	for i in range(_nb_pastilles()):
 		var r := _rect_pastille(i)
@@ -475,7 +487,7 @@ func _pastille(i: int) -> Dictionary:
 
 func _rect_pastille(i: int) -> Rect2:
 	var rs := rect_sprite()
-	var y := rs.end.y + 30.0
+	var y := rs.end.y + 30.0 + (8.0 if barre_ultime >= 0.0 else 0.0)
 	var largeur := PASTILLE * 1.9
 	var total := float(_nb_pastilles()) * (largeur + 4.0) - 4.0
 	var x0 := (size.x - total) / 2.0
