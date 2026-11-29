@@ -25,10 +25,11 @@ Ce document dit comment se joue un combat. Il remplace `docs/SPEC-COMBAT-V2.md`,
 - **[Proposé]** Les vitesses de base des classes restent proches : de 90 à 115. La vitesse ne doit pas devenir la seule statistique qui compte.
 - **Le tour d'un combattant**, dans l'ordre :
   1. Ses altérations qui rongent lui font leurs dégâts (brûlure, poison, saignement). S'il tombe à zéro, il est KO tout de suite.
-  2. Ses recharges et la durée de ses altérations baissent d'un cran.
+  2. Ses recharges baissent d'un cran.
   3. S'il doit perdre son tour (étourdi, endormi), le tour passe.
   4. Sinon il choisit une action : son attaque de base, un sort disponible, ou son ultime si sa barre est pleine.
-  5. L'action se résout : le jeu tire si le coup touche, s'il est critique, puis applique les dégâts et les effets. Un combattant à zéro PV est KO aussitôt.
+  5. L'action se résout : le jeu tire si le coup touche, s'il est critique, puis applique les dégâts et les effets, dans l'ordre où le sort les écrit (un renfort posé avant le coup compte déjà pour ce coup). Un combattant à zéro PV est KO aussitôt.
+  6. Son tour se ferme : la durée de ses altérations et de sa barrière baisse d'un cran, sauf ce qu'il vient de se poser lui-même pendant ce tour. Une altération d'un tour gêne donc exactement un tour de celui qui la porte.
 - **[Décidé]** Contre un joueur, on a **15 secondes** pour choisir. Si le temps s'écoule, le personnage fait **son attaque de base**. Contre des monstres, pas de limite de temps.
 - **[Décidé]** La mort subite : passé un certain nombre de manches, chaque combattant perd de la vie à chaque tour, de plus en plus. **[Proposé]** Elle commence à la manche 12 : 5 % des PV max à chaque tour, puis 5 points de plus par manche.
 - **[Proposé]** Le combat s'arrête dès qu'un camp est entièrement KO. Si les deux derniers combattants tombent sur le même coup (un renvoi de dégâts), celui qui a porté le coup gagne.
@@ -137,7 +138,7 @@ Sa façon de tuer : des tirs chargés à distance. Le Guerrier encaisse et ripos
 
 ## 9. Pour le moteur (étape 4)
 
-- Un module pur, à côté de l'ancien, sans rien lui retirer : `engine/duel/`. Aucun nœud de scène ; le hasard passe par un seul générateur à graine, tiré dans un ordre fixe. Mêmes entrées, même résultat.
+- **Construit à l'étape 4 (PR #109).** Un module pur, à côté de l'ancien, sans rien lui retirer : `engine/duel/` (`DuelDonnees`, `DuelEtat`, `DuelRegles`, `DuelIA`, `DuelBudget`). Aucun nœud de scène ; le hasard passe par un seul générateur à graine, tiré dans un ordre fixe. Mêmes entrées, même résultat.
 - Les données en JSON dans `data/duel/` : les règles (recharges, budgets, bornes du hasard, mort subite), les altérations, une classe par fichier avec son kit.
 - Le combat produit un journal d'événements (qui joue, quelle action, touché ou esquivé, critique, dégâts, altération posée, KO) : l'écran de duel le met en scène. Le combat de profil, les animations de l'Archer et les effets déjà faits se branchent sur ce journal.
 - Le budget d'un sort se calcule avec la grille de coûts actuelle (`data/rules.json`), complétée pour l'endormissement, le ralentissement et la hâte.

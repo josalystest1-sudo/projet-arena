@@ -11,7 +11,14 @@ func test_moteur_sans_dependance_a_l_affichage() -> void:
 	if dir == null:
 		return
 	var count := 0
+	# Le moteur, et ses sous-dossiers (engine/duel/ : le combat V3).
+	var fichiers: Array[String] = []
 	for file_name in dir.get_files():
+		fichiers.append(file_name)
+	for sous_dossier in dir.get_directories():
+		for file_name in DirAccess.open(ENGINE_DIR + sous_dossier).get_files():
+			fichiers.append(sous_dossier + "/" + file_name)
+	for file_name in fichiers:
 		if not file_name.ends_with(".gd"):
 			continue
 		count += 1
