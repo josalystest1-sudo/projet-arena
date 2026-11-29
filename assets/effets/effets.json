@@ -13,6 +13,40 @@
 		],
 		"hauteur": 100,
 		"outil": "vfx (PixelLab), artiste « lite »",
-		"description": "Fire burning on a standing character: a looping flame effect on a transparent background, the effect alone with no character. Bright orange and yellow pixel-art flames rise from the feet to above the head of a figure about 100 pixels tall and 50 pixels wide, with a few embers floating up and a little dark smoke at the top. Chunky hard pixels, 8 frames, loops seamlessly."
+		"description": "Fire burning on a standing character: a looping flame effect on a transparent background, the effect alone with no character. Bright orange and yellow pixel-art flames rise from the feet to above the head of a figure about 100 pixels tall and 50 pixels wide, with a few embers floating up and a little dark smoke at the top. Chunky hard pixels, 8 frames, loops seamlessly.",
+		"impact": {
+			"fichier": "brulure_impact.png",
+			"images": 10,
+			"ips": 14,
+			"taille": [
+				104,
+				104
+			],
+			"ancre": [
+				48,
+				48
+			],
+			"description": "A fiery explosion burst, played once (not looping): a fire arrow hits and bursts into a ball of orange and yellow pixel-art flames that expands fast, then breaks into flying embers and a small puff of dark smoke that fades out to nothing. Transparent background, the effect alone, no character. About 90 pixels wide at its largest. Chunky hard pixels, 10 frames."
+		},
+		"sol": {
+			"fichier": "brulure_sol.png",
+			"images": 8,
+			"ips": 10,
+			"taille": [
+				90,
+				30
+			],
+			"ancre": [
+				45,
+				15
+			],
+			"description": "Burning ground, looping: a low patch of fire spread flat on the floor, seen slightly from above, about 90 pixels wide and 30 pixels tall: small orange and yellow pixel-art flames flickering along a dark scorched ellipse with glowing embers. Transparent background, the effect alone, no character. Chunky hard pixels, 8 frames, loops seamlessly."
+		},
+		"trainee": [
+			"fff2a8",
+			"ffb347",
+			"ff6a00",
+			"c23b10"
+		]
 	}
 }

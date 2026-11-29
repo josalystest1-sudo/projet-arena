@@ -3,6 +3,7 @@
 extends "res://tests/test_case.gd"
 
 const Combat := preload("res://scenes/combat/combat_screen.gd")
+const Resolution := preload("res://scenes/combat/resolution_view.gd")
 
 
 func test_animations_de_combat() -> void:
@@ -106,3 +107,42 @@ func test_effets_des_etats() -> void:
 		v.poser_effet("un état sans effet")
 		assert_true(v._vifs.is_empty(), "%s : un état sans effet dessiné ne montre rien" % sprite)
 		v.free()
+
+
+## Une compétence se voit en trois temps : ce qui part, ce qui arrive, ce qui reste. Son élément vient de ses effets.
+func test_fleche_de_feu() -> void:
+	var archer: Dictionary = donnees.classes["archer"]
+	assert_eq(Resolution.element_du_noeud(archer["moyeu"]), "", "la Flèche du moyeu n'a pas d'élément")
+	var feu: Dictionary = {}
+	for voie in archer["voies"]:
+		for noeud in voie["noeuds"]:
+			if str(noeud["nom"]) == "Flèche enflammée":
+				feu = noeud
+	assert_true(not feu.is_empty(), "l'Archer a sa Flèche enflammée")
+	assert_eq(Resolution.element_du_noeud(feu), "brulure", "la Flèche enflammée est de feu")
+	var brulure: Dictionary = UnitView.effets()["brulure"]
+	# Ce qui part : les couleurs de la traînée ; ce qui arrive : l'explosion ; ce qui reste : le sol embrasé.
+	assert_true(brulure["trainee"].size() >= 3, "la flèche de feu a sa traînée")
+	for partie: String in ["impact", "sol"]:
+		var x: Dictionary = brulure[partie]
+		var texture := x["texture"] as Texture2D
+		assert_eq(texture.get_width(), int(x["images"]) * int(x["taille"][0]), "%s : une bande d'images" % partie)
+	var cible := UnitView.make("b1", "guerrier", "Lui", 6.0, false)
+	cible.frapper_effet("brulure")
+	assert_eq(cible._impacts.size(), 1, "l'explosion se joue sur la cible")
+	cible._process(2.0)
+	assert_true(cible._impacts.is_empty(), "une seule fois")
+	cible.frapper_effet("un élément sans dessin")
+	assert_true(cible._impacts.is_empty(), "un élément sans impact dessiné ne montre rien")
+	cible.free()
+	# Le projectile : une flèche de feu laisse un sillage après l'impact, une flèche ordinaire disparaît.
+	var parent := Node2D.new()
+	var ordinaire := Projectile.lancer(parent, null, Vector2.ZERO, Vector2(200, 0), 0.1, false, Callable())
+	var enflammee := Projectile.lancer(parent, null, Vector2.ZERO, Vector2(200, 0), 0.1, false, Callable(), brulure["trainee"])
+	ordinaire._process(0.2)
+	enflammee._process(0.2)
+	assert_true(ordinaire.is_queued_for_deletion(), "la flèche ordinaire s'arrête à la cible")
+	assert_true(not enflammee.is_queued_for_deletion(), "la flèche de feu laisse son sillage")
+	enflammee._process(Projectile.SILLAGE + 0.1)
+	assert_true(enflammee.is_queued_for_deletion(), "qui s'éteint")
+	parent.free()

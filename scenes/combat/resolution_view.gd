@@ -25,6 +25,8 @@ const DUREE_MAX := 4.0
 ## Le bas de l'écran, où tient le texte (la hauteur des cases du joueur), et le temps de vol d'une flèche.
 const PANNEAU := 416.0
 const VOL := 0.1
+## Une flèche d'un élément (le feu) vole un peu moins vite : on doit la voir brûler.
+const VOL_ELEMENT := 0.17
 
 var app: ArenaApp
 var e: EtatCombat
@@ -72,6 +74,16 @@ func _nom(id: String) -> String:
 	return str(noms.get(id, e.fiche(id)["nom"]))
 
 
+## L'élément d'une compétence : le premier état qu'elle pose (une brûlure, un poison…) qui a un effet dessiné,
+## ou "". C'est lui qui habille ce qui part (la flèche enflammée), ce qui arrive (l'explosion) et ce qui reste.
+static func element_du_noeud(noeud: Dictionary) -> String:
+	for ef in noeud.get("effets", []):
+		var id := str(ef.get("sous_type", "")) if str(ef.get("type", "")) == "dot" else (str(ef.get("nom", "")) if str(ef.get("type", "")) == "etat" else "")
+		if id != "" and UnitView.effets().has(id):
+			return id
+	return ""
+
+
 func _construire_sequence() -> void:
 	var journal: Array = e.journal
 	var synergies := {}
@@ -86,7 +98,7 @@ func _construire_sequence() -> void:
 		var a: Dictionary = e.actions_jouees[id]
 		var n := Regles.noeud_de(e, a)
 		var cut := {"acteur": id, "titre": Texte.nom(n), "pictos": Texte.pictos(n), "nombres": [], "synergie": "", "synergie_ligne": "",
-			"synergie_adverse": false, "tick": false}
+			"synergie_adverse": false, "tick": false, "element": element_du_noeud(n)}
 		var rang := int(a["rang"]) if a["source"] == "voie" else 0
 		var cible := ""
 		for ef in n["effets"]:
@@ -243,12 +255,12 @@ func _mettre_en_scene(cut: Dictionary) -> void:
 		depart = float(geste["depart"])
 		_duree_scene = float(geste["duree"])
 		if bool(geste["fleche"]):
-			vol = VOL
+			vol = VOL_ELEMENT if str(cut.get("element", "")) != "" else VOL
 			for c in ennemis:
-				_scene.append({"t": depart, "quoi": "fleche", "de": id, "vers": c, "animation": str(geste["animation"]), "cle": cle})
+				_scene.append({"t": depart, "quoi": "fleche", "de": id, "vers": c, "animation": str(geste["animation"]), "cle": cle, "element": str(cut.get("element", ""))})
 	for c in par_cible:
 		var quand := depart + (vol if c in ennemis else 0.0)
-		_scene.append({"t": quand, "quoi": "nombres", "cible": c, "nombres": par_cible[c]})
+		_scene.append({"t": quand, "quoi": "nombres", "cible": c, "nombres": par_cible[c], "element": str(cut.get("element", "")) if c in ennemis else ""})
 		_duree_scene = maxf(_duree_scene, quand + 0.5)
 
 
@@ -263,10 +275,14 @@ func _jouer_scene() -> void:
 			var tireur: UnitView = vues[s["de"]]
 			var vise: UnitView = vues[s["vers"]]
 			Projectile.lancer(tireur.get_parent(), tireur.anime.fleche if tireur.anime != null else null,
-				tireur.point_fleche(str(s["animation"])), vise.centre(), VOL, bool(s["cle"]), Callable())
+				tireur.point_fleche(str(s["animation"])), vise.centre(), VOL_ELEMENT if str(s["element"]) != "" else VOL, bool(s["cle"]), Callable(),
+				UnitView.effets()[s["element"]].get("trainee", []) if str(s["element"]) != "" else [])
 		else:
 			var v: UnitView = vues[s["cible"]]
 			var coup := false
+			if str(s["element"]) != "":
+				# Ce qui arrive : l'explosion de l'élément sur la cible.
+				v.frapper_effet(str(s["element"]))
 			for n in s["nombres"]:
 				v.flottant(str(n[1]), n[2])
 				v.pv = clampi(v.pv + int(n[3]), 0, v.pv_max)
