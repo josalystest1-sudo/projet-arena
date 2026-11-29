@@ -47,6 +47,7 @@ const SCREENS := {
 	"fin": preload("res://scenes/screens/fin_screen.gd"),
 	"guilde": preload("res://scenes/screens/guilde_screen.gd"),
 	"carte": preload("res://scenes/screens/carte_screen.gd"),
+	"banc": preload("res://scenes/screens/banc_screen.gd"),
 }
 
 var data: Donnees

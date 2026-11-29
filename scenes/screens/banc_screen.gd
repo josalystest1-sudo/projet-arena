@@ -1,0 +1,543 @@
+## Le banc d'essai graphique (docs/VISION.md § 4.2 : un personnage complet comme preuve avant la série). Un personnage
+## dessiné par PixelLab (assets/personnages/<perso>/base.png, sinon le dessin provisoire du jeu) est posé dans une salle
+## de pierre éclairée « façon Octopath » : une lumière chaude qu'on déplace au doigt, un clair de lune froid, l'ombre
+## portée du personnage sur le sol, un relief calculé sur le sprite (la lumière accroche ses bords), de la poussière
+## dans l'air, et un flou de profondeur en haut et en bas de l'image. Options : {perso: "archer"}.
+extends Control
+
+const FICHE := "res://assets/personnages/%s/fiche.json"
+const BASE := "res://assets/personnages/%s/base.png"
+## La scène, en pixels du monde (un pixel du monde = un pixel du sprite).
+const LARGEUR := 540.0
+const HAUTEUR := 600.0
+## Où le mur rencontre le sol, et où le personnage pose ses pieds.
+const HORIZON := 418.0
+const PIEDS := Vector2(262.0, 470.0)
+const LUMIERE_DEPART := Vector2(352.0, 250.0)
+const AMBIANCE := Color(0.22, 0.22, 0.36)
+const CHAUD := Color(1.0, 0.74, 0.46)
+const FROID := Color(0.52, 0.68, 1.0)
+const ENERGIE := 1.2
+
+const FLOU := "
+shader_type canvas_item;
+// Le flou de profondeur (net sur une bande, flou au-dessus et au-dessous), un halo sur les zones claires, un vignettage.
+uniform float nette = 0.70;
+uniform float bande = 0.20;
+uniform float flou = 3.2;
+uniform float halo = 0.45;
+uniform float vignette = 0.62;
+void fragment() {
+	vec2 px = TEXTURE_PIXEL_SIZE;
+	float k = smoothstep(bande, bande + 0.16, abs(UV.y - nette)) * flou;
+	vec3 somme = texture(TEXTURE, UV).rgb;
+	vec3 clair = vec3(0.0);
+	for (int i = 0; i < 12; i++) {
+		float a = float(i) * 2.39996;
+		float r = sqrt((float(i) + 0.5) / 12.0);
+		vec2 o = vec2(cos(a), sin(a)) * r;
+		somme += texture(TEXTURE, UV + o * px * k).rgb;
+		clair += max(texture(TEXTURE, UV + o * px * 9.0).rgb - vec3(0.78), vec3(0.0));
+	}
+	vec3 c = somme / 13.0 + clair / 12.0 * halo;
+	vec2 centre = (UV - vec2(0.5, 0.58)) * vec2(1.0, 0.85);
+	c *= 1.0 - vignette * smoothstep(0.28, 0.82, length(centre));
+	COLOR = vec4(c, 1.0);
+}
+"
+
+var app: ArenaApp
+var perso := "archer"
+var fiche: Dictionary = {}
+var vrai_sprite := false
+var cadre: SubViewportContainer
+var monde: SubViewport
+var camera: Camera2D
+var lumiere: PointLight2D
+var flamme: Flamme
+var sprite: Sprite2D
+var ombres: Array[Sprite2D] = []
+var contact: Polygon2D
+var pieds_image := Vector2.ZERO
+var hauteur_sprite := 128.0
+var gros_plan := true
+var bouton_vue: Button
+var temps := 0.0
+
+
+func setup(p_app: ArenaApp, options: Dictionary) -> void:
+	app = p_app
+	perso = str(options.get("perso", "archer"))
+	fiche = _lire_fiche()
+	var colonne := VBoxContainer.new()
+	colonne.set_anchors_preset(Control.PRESET_FULL_RECT)
+	colonne.add_theme_constant_override("separation", 8)
+	add_child(colonne)
+	colonne.add_child(UiKit.spacer(6))
+	colonne.add_child(UiKit.label("Banc d'essai : %s" % _nom(), 26, UiKit.GOLD))
+	_monter_scene(colonne)
+	var bas := MarginContainer.new()
+	for cote in ["left", "right"]:
+		bas.add_theme_constant_override("margin_" + cote, 16)
+	colonne.add_child(bas)
+	var textes := VBoxContainer.new()
+	textes.add_theme_constant_override("separation", 6)
+	bas.add_child(textes)
+	textes.add_child(UiKit.label(_texte_etat(), 15, Color.WHITE if vrai_sprite else UiKit.ORANGE, false))
+	textes.add_child(UiKit.label("Glisse le doigt sur la scène pour déplacer la lumière : l'ombre et le relief suivent.", 15, UiKit.SOFT, false))
+	var boutons := HBoxContainer.new()
+	boutons.add_theme_constant_override("separation", 8)
+	textes.add_child(boutons)
+	bouton_vue = UiKit.button("", _changer_vue, 50, 18)
+	bouton_vue.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	boutons.add_child(bouton_vue)
+	var retour := UiKit.button("Retour", func(): app.show_screen("settings"), 50, 18)
+	retour.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	boutons.add_child(retour)
+	_cadrer()
+
+
+func _nom() -> String:
+	if fiche.has("nom"):
+		return "l'" + str(fiche["nom"]) if str(fiche["nom"]).left(1) in ["A", "E", "I", "O", "U"] else str(fiche["nom"])
+	return perso
+
+
+func _lire_fiche() -> Dictionary:
+	var chemin := FICHE % perso
+	if not FileAccess.file_exists(chemin):
+		return {}
+	var lu = JSON.parse_string(FileAccess.get_file_as_string(chemin))
+	return lu if lu is Dictionary else {}
+
+
+func _texte_etat() -> String:
+	var animations: Array[String] = []
+	for a in fiche.get("animations", []):
+		animations.append(str(a["nom"]).to_lower())
+	var suite := "" if animations.is_empty() else " Animations à venir, après ton accord sur le sprite : %s." % ", ".join(animations)
+	if vrai_sprite:
+		return "Sprite de base dessiné par PixelLab." + suite
+	return "Dessin provisoire : le sprite de PixelLab n'est pas encore produit." + suite
+
+
+# ---------------------------------------------------------------------------
+# La scène
+# ---------------------------------------------------------------------------
+
+func _monter_scene(parent: Control) -> void:
+	cadre = SubViewportContainer.new()
+	cadre.stretch = true
+	cadre.custom_minimum_size = Vector2(0, HAUTEUR)
+	cadre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cadre.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var passe := ShaderMaterial.new()
+	var code := Shader.new()
+	code.code = FLOU
+	passe.shader = code
+	cadre.material = passe
+	cadre.gui_input.connect(_toucher)
+	parent.add_child(cadre)
+	monde = SubViewport.new()
+	monde.size = Vector2i(int(LARGEUR), int(HAUTEUR))
+	monde.transparent_bg = false
+	monde.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	monde.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	cadre.add_child(monde)
+
+	var teinte := CanvasModulate.new()
+	teinte.color = AMBIANCE
+	monde.add_child(teinte)
+	camera = Camera2D.new()
+	monde.add_child(camera)
+	monde.add_child(Decor.new())
+
+	# Le clair de lune : un rayon pâle depuis la fenêtre, et une lumière froide qui remplit les ombres.
+	var rayon := Polygon2D.new()
+	rayon.polygon = PackedVector2Array([Vector2(86, 150), Vector2(150, 150), Vector2(330, HAUTEUR), Vector2(150, HAUTEUR)])
+	rayon.color = Color(FROID, 0.07)
+	rayon.material = _ajoute()
+	monde.add_child(rayon)
+	var lune := _lampe(FROID, 0.50, 620.0)
+	lune.position = Vector2(118, 200)
+	lune.height = 90.0
+	monde.add_child(lune)
+
+	_poser_personnage()
+
+	lumiere = _lampe(CHAUD, ENERGIE, 520.0)
+	lumiere.height = 70.0
+	lumiere.position = LUMIERE_DEPART
+	monde.add_child(lumiere)
+	flamme = Flamme.new()
+	flamme.material = _ajoute()
+	monde.add_child(flamme)
+
+	var poussiere := CPUParticles2D.new()
+	poussiere.position = Vector2(LARGEUR / 2.0, 330)
+	poussiere.amount = 46
+	poussiere.lifetime = 7.0
+	poussiere.preprocess = 7.0
+	poussiere.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	poussiere.emission_rect_extents = Vector2(LARGEUR / 2.0 + 60, 250)
+	poussiere.direction = Vector2(0.35, -1)
+	poussiere.spread = 40.0
+	poussiere.gravity = Vector2.ZERO
+	poussiere.initial_velocity_min = 3.0
+	poussiere.initial_velocity_max = 9.0
+	poussiere.scale_amount_min = 1.0
+	poussiere.scale_amount_max = 2.0
+	poussiere.color = Color(1.0, 0.9, 0.7, 0.55)
+	var fondu := Gradient.new()
+	fondu.set_color(0, Color(1, 1, 1, 0))
+	fondu.set_color(1, Color(1, 1, 1, 0))
+	fondu.add_point(0.3, Color(1, 1, 1, 1))
+	fondu.add_point(0.7, Color(1, 1, 1, 1))
+	poussiere.color_ramp = fondu
+	poussiere.material = _ajoute()
+	monde.add_child(poussiere)
+
+	monde.add_child(PremierPlan.new())
+	_suivre_lumiere()
+
+
+func _lampe(couleur: Color, energie: float, portee: float) -> PointLight2D:
+	var halo := GradientTexture2D.new()
+	halo.width = 256
+	halo.height = 256
+	halo.fill = GradientTexture2D.FILL_RADIAL
+	halo.fill_from = Vector2(0.5, 0.5)
+	halo.fill_to = Vector2(1.0, 0.5)
+	var degrade := Gradient.new()
+	degrade.set_color(0, Color.WHITE)
+	degrade.set_color(1, Color(1, 1, 1, 0))
+	degrade.add_point(0.35, Color(1, 1, 1, 0.55))
+	halo.gradient = degrade
+	var lampe := PointLight2D.new()
+	lampe.texture = halo
+	lampe.texture_scale = portee / 128.0
+	lampe.color = couleur
+	lampe.energy = energie
+	return lampe
+
+
+## Un matériau qui s'ajoute à l'image sans être éclairé (flamme, rayon, poussière).
+func _ajoute() -> CanvasItemMaterial:
+	var m := CanvasItemMaterial.new()
+	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	m.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	return m
+
+
+func _poser_personnage() -> void:
+	var image := _image_du_personnage()
+	var utile := image.get_used_rect()
+	pieds_image = Vector2(utile.position.x + utile.size.x / 2.0, utile.end.y)
+	hauteur_sprite = float(utile.size.y)
+	var couleur := ImageTexture.create_from_image(image)
+
+	contact = Polygon2D.new()
+	var tour := PackedVector2Array()
+	for i in range(20):
+		var a := TAU * i / 20.0
+		tour.append(Vector2(cos(a) * utile.size.x * 0.42, sin(a) * 7.0))
+	contact.polygon = tour
+	contact.color = Color(0, 0, 0, 0.5)
+	contact.position = PIEDS
+	monde.add_child(contact)
+	# L'ombre portée : la silhouette couchée sur le sol, à l'opposé de la lumière ; trois couches pour un bord doux.
+	for i in range(3):
+		var o := Sprite2D.new()
+		o.texture = couleur
+		o.centered = false
+		o.offset = -pieds_image
+		o.modulate = Color(0.02, 0.02, 0.06, 0.20)
+		var plat := CanvasItemMaterial.new()
+		plat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+		o.material = plat
+		monde.add_child(o)
+		ombres.append(o)
+
+	var relief := CanvasTexture.new()
+	relief.diffuse_texture = couleur
+	relief.normal_texture = ImageTexture.create_from_image(relief_de(image))
+	sprite = Sprite2D.new()
+	sprite.texture = relief
+	sprite.centered = false
+	sprite.offset = -pieds_image
+	sprite.position = PIEDS
+	monde.add_child(sprite)
+
+
+## Le sprite de PixelLab s'il existe ; sinon le dessin provisoire du jeu, agrandi huit fois.
+func _image_du_personnage() -> Image:
+	var chemin := BASE % perso
+	if ResourceLoader.exists(chemin):
+		var texture := load(chemin) as Texture2D
+		if texture != null:
+			vrai_sprite = true
+			var lue := texture.get_image()
+			lue.convert(Image.FORMAT_RGBA8)
+			return lue
+	return provisoire(str(fiche.get("classe", perso)))
+
+
+static func provisoire(classe: String) -> Image:
+	var lignes: Array = PixelSprites.SPRITES.get(classe, PixelSprites.SPRITES["guerrier"])
+	var tenue := Color("3f7d4e")
+	var petite := Image.create(PixelSprites.GRID, PixelSprites.GRID, false, Image.FORMAT_RGBA8)
+	for y in range(lignes.size()):
+		var ligne: String = lignes[y]
+		for x in range(ligne.length()):
+			var c := ligne[x]
+			if c == ".":
+				continue
+			var couleur: Color = tenue if c == "T" else (tenue.darkened(0.35) if c == "D" else PixelSprites.PALETTE.get(c, Color.MAGENTA))
+			petite.set_pixel(x, y, couleur)
+	petite.resize(PixelSprites.GRID * 8, PixelSprites.GRID * 8, Image.INTERPOLATE_NEAREST)
+	return petite
+
+
+## Une carte de relief calculée depuis le sprite : la silhouette est bombée (plus haute loin du bord) et les zones
+## claires ressortent un peu. La lumière de la scène accroche alors les bords tournés vers elle.
+static func relief_de(image: Image) -> Image:
+	var l := image.get_width()
+	var h := image.get_height()
+	var rayon := 6
+	var dedans := PackedInt32Array()
+	dedans.resize(l * h)
+	for y in range(h):
+		for x in range(l):
+			dedans[y * l + x] = rayon if image.get_pixel(x, y).a > 0.5 else 0
+	# La distance au bord, par passes : un pixel ne peut dépasser son voisin le plus bas de plus de un.
+	for passe in range(rayon):
+		for y in range(h):
+			for x in range(l):
+				var i := y * l + x
+				if dedans[i] == 0:
+					continue
+				var bas := rayon
+				bas = mini(bas, dedans[i - 1] if x > 0 else 0)
+				bas = mini(bas, dedans[i + 1] if x < l - 1 else 0)
+				bas = mini(bas, dedans[i - l] if y > 0 else 0)
+				bas = mini(bas, dedans[i + l] if y < h - 1 else 0)
+				dedans[i] = mini(dedans[i], bas + 1)
+	var haut := PackedFloat32Array()
+	haut.resize(l * h)
+	for y in range(h):
+		for x in range(l):
+			var i := y * l + x
+			if dedans[i] > 0:
+				haut[i] = sqrt(float(dedans[i]) / rayon) * 0.75 + image.get_pixel(x, y).get_luminance() * 0.25
+	var carte := Image.create(l, h, false, Image.FORMAT_RGBA8)
+	var force := 2.2
+	for y in range(h):
+		for x in range(l):
+			var i := y * l + x
+			if dedans[i] == 0:
+				carte.set_pixel(x, y, Color(0.5, 0.5, 1.0, 0.0))
+				continue
+			var gauche := haut[i - 1] if x > 0 else 0.0
+			var droite := haut[i + 1] if x < l - 1 else 0.0
+			var dessus := haut[i - l] if y > 0 else 0.0
+			var dessous := haut[i + l] if y < h - 1 else 0.0
+			var n := Vector3((gauche - droite) * force, (dessous - dessus) * force, 1.0).normalized()
+			carte.set_pixel(x, y, Color(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, 1.0))
+	return carte
+
+
+# ---------------------------------------------------------------------------
+# La lumière, l'ombre, la vue
+# ---------------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	temps += delta
+	if lumiere == null:
+		return
+	# La flamme vacille.
+	var vacille := 1.0 + 0.07 * sin(temps * 9.0) + 0.05 * sin(temps * 23.0 + 1.3)
+	lumiere.energy = ENERGIE * vacille
+	flamme.vacille = vacille
+	flamme.queue_redraw()
+
+
+func _toucher(event: InputEvent) -> void:
+	var ou := Vector2.INF
+	if event is InputEventScreenTouch and event.pressed:
+		ou = event.position
+	elif event is InputEventScreenDrag:
+		ou = event.position
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		ou = event.position
+	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		ou = event.position
+	if ou == Vector2.INF:
+		return
+	deplacer_lumiere(camera.position + (ou - cadre.size / 2.0) / camera.zoom.x)
+
+
+func deplacer_lumiere(ou: Vector2) -> void:
+	lumiere.position = Vector2(clampf(ou.x, 20.0, LARGEUR - 20.0), clampf(ou.y, 60.0, HORIZON - 24.0))
+	_suivre_lumiere()
+
+
+## L'ombre portée s'allonge à l'opposé de la lumière ; plus la lumière est basse, plus l'ombre est longue.
+func _suivre_lumiere() -> void:
+	flamme.position = lumiere.position
+	var ecart := PIEDS - lumiere.position
+	var haut := maxf(ecart.y, 60.0)
+	var penche := clampf(ecart.x / haut, -1.6, 1.6) * 0.75
+	var longueur := clampf(0.26 + 70.0 / haut * 0.22, 0.26, 0.62)
+	for i in range(ombres.size()):
+		var bord := 1.0 + i * 0.045
+		ombres[i].transform = Transform2D(Vector2(bord, 0), Vector2(-penche * bord, -longueur * bord), PIEDS + Vector2(0, 1))
+	contact.position = PIEDS
+
+
+func _changer_vue() -> void:
+	app.sfx.play("clic")
+	gros_plan = not gros_plan
+	_cadrer()
+
+
+func _cadrer() -> void:
+	if gros_plan:
+		camera.zoom = Vector2(2, 2)
+		camera.position = PIEDS + Vector2(8, -hauteur_sprite * 0.5 - 18)
+		bouton_vue.text = "Voir à la taille du combat"
+	else:
+		camera.zoom = Vector2(1, 1)
+		camera.position = Vector2(LARGEUR / 2.0, HAUTEUR / 2.0)
+		bouton_vue.text = "Voir en gros plan"
+	var passe := cadre.material as ShaderMaterial
+	# La bande nette suit le personnage dans l'image.
+	passe.set_shader_parameter("nette", 0.50 if gros_plan else 0.70)
+	passe.set_shader_parameter("bande", 0.26 if gros_plan else 0.13)
+
+
+# ---------------------------------------------------------------------------
+# Le décor (provisoire, dessiné par le code : il sera remplacé par un décor de PixelLab)
+# ---------------------------------------------------------------------------
+
+class Decor:
+	extends Node2D
+
+	const PIERRE := Color("7d788c")
+	const JOINT := Color("3c3a4a")
+
+	## Un tirage fixe entre 0 et 1 pour une case : le décor est toujours le même.
+	static func hasard(x: int, y: int) -> float:
+		return float(absi((x * 73856093) ^ (y * 19349663)) % 1000) / 1000.0
+
+	func _draw() -> void:
+		var gauche := -420.0
+		var droite := LARGEUR + 420.0
+		# Le mur du fond : des rangs de pierres décalés, chacune d'une teinte un peu différente.
+		draw_rect(Rect2(gauche, -200, droite - gauche, HORIZON + 200), JOINT)
+		var rang := 0
+		var y := -196.0
+		while y < HORIZON:
+			var haute := 24.0
+			var x := gauche + (22.0 if rang % 2 == 1 else 0.0) - 44.0
+			var colonne := 0
+			while x < droite:
+				var large := 44.0 + floorf(hasard(colonne, rang) * 3.0) * 6.0
+				var ton := 0.80 + hasard(colonne * 7 + 3, rang * 5 + 1) * 0.30
+				draw_rect(Rect2(x + 1, y + 1, large - 2, haute - 2), Color(PIERRE.r * ton, PIERRE.g * ton, PIERRE.b * ton))
+				draw_rect(Rect2(x + 1, y + 1, large - 2, 2), Color(1, 1, 1, 0.07))
+				draw_rect(Rect2(x + 1, y + haute - 4, large - 2, 3), Color(0, 0, 0, 0.16))
+				if hasard(colonne * 3 + 11, rang * 13 + 7) > 0.86:
+					draw_rect(Rect2(x + 8, y + 9, large * 0.4, 2), Color(0, 0, 0, 0.22))
+				x += large
+				colonne += 1
+			y += haute
+			rang += 1
+		# La fenêtre en arc et son ciel de nuit.
+		var arc := PackedVector2Array([Vector2(86, 300), Vector2(86, 176)])
+		for i in range(13):
+			var a := PI + PI * i / 12.0
+			arc.append(Vector2(118 + cos(a) * 32, 176 + sin(a) * 34))
+		arc.append(Vector2(150, 300))
+		draw_colored_polygon(arc, Color("131a3a"))
+		draw_circle(Vector2(124, 190), 13, Color("dfe8ff"))
+		draw_circle(Vector2(129, 187), 11, Color("131a3a"))
+		for i in range(7):
+			draw_rect(Rect2(92 + hasard(i, 91) * 52, 204 + hasard(i, 17) * 80, 1, 1), Color("c9d4ff"))
+		draw_rect(Rect2(116, 150, 4, 150), Color("23212e"))
+		draw_rect(Rect2(86, 236, 64, 4), Color("23212e"))
+		draw_polyline(arc, Color("5d596c"), 4.0)
+		draw_rect(Rect2(80, 300, 76, 8), Color("9a95a8"))
+		# Deux piliers, une bannière.
+		for px: float in [-8.0, 448.0]:
+			draw_rect(Rect2(px, -200, 52, HORIZON + 200), Color("7c7789"))
+			draw_rect(Rect2(px, -200, 7, HORIZON + 200), Color(1, 1, 1, 0.10))
+			draw_rect(Rect2(px + 40, -200, 12, HORIZON + 200), Color(0, 0, 0, 0.26))
+			draw_rect(Rect2(px - 6, HORIZON - 22, 64, 22), Color("8f8a9c"))
+			draw_rect(Rect2(px - 6, HORIZON - 22, 64, 3), Color(1, 1, 1, 0.12))
+			draw_rect(Rect2(px - 6, 96, 64, 14), Color("8f8a9c"))
+		var toile := PackedVector2Array([Vector2(372, 96), Vector2(428, 96), Vector2(428, 290), Vector2(400, 268), Vector2(372, 290)])
+		draw_colored_polygon(toile, Color("8e2b33"))
+		draw_rect(Rect2(372, 96, 6, 186), Color(0, 0, 0, 0.18))
+		draw_rect(Rect2(366, 90, 68, 7), Color("c8a04a"))
+		draw_colored_polygon(PackedVector2Array([Vector2(400, 150), Vector2(414, 176), Vector2(400, 202), Vector2(386, 176)]), Color("d9b45a"))
+		draw_rect(Rect2(372, 240, 56, 3), Color("c8a04a"))
+		# Le sol : des dalles en perspective, qui fuient vers le fond.
+		draw_rect(Rect2(gauche, HORIZON, droite - gauche, HAUTEUR - HORIZON + 240), Color("5d596b"))
+		var fuite := Vector2(LARGEUR / 2.0, HORIZON - 150.0)
+		var ligne := HORIZON
+		var pas := 9.0
+		var bande := 0
+		while ligne < HAUTEUR + 240:
+			var suivante := ligne + pas
+			var cotes := -14
+			while cotes < 14:
+				var bas_g := fuite.x + (cotes * 96.0 + (48.0 if bande % 2 == 1 else 0.0) - fuite.x + LARGEUR / 2.0) * (suivante - fuite.y) / 260.0
+				var bas_d := fuite.x + ((cotes + 1) * 96.0 + (48.0 if bande % 2 == 1 else 0.0) - fuite.x + LARGEUR / 2.0) * (suivante - fuite.y) / 260.0
+				var haut_g := fuite.x + (bas_g - fuite.x) * (ligne - fuite.y) / (suivante - fuite.y)
+				var haut_d := fuite.x + (bas_d - fuite.x) * (ligne - fuite.y) / (suivante - fuite.y)
+				var ton := 0.82 + hasard(cotes + 40, bande + 9) * 0.30
+				var dalle := PackedVector2Array([Vector2(haut_g + 1, ligne + 1), Vector2(haut_d - 1, ligne + 1), Vector2(bas_d - 1, suivante - 1), Vector2(bas_g + 1, suivante - 1)])
+				draw_colored_polygon(dalle, Color(0.50 * ton, 0.48 * ton, 0.58 * ton))
+				cotes += 1
+			ligne = suivante
+			pas *= 1.42
+			bande += 1
+		draw_rect(Rect2(gauche, HORIZON - 3, droite - gauche, 5), Color(0, 0, 0, 0.35))
+
+
+## La flamme qu'on déplace : un cœur clair et un halo, ajoutés à l'image.
+class Flamme:
+	extends Node2D
+
+	var vacille := 1.0
+
+	func _draw() -> void:
+		for i in range(6):
+			draw_circle(Vector2.ZERO, (30.0 - i * 4.5) * vacille, Color(1.0, 0.55, 0.2, 0.05 + i * 0.012))
+		draw_colored_polygon(PackedVector2Array([Vector2(-5, 4), Vector2(0, -11 * vacille), Vector2(5, 4), Vector2(0, 8)]), Color(1.0, 0.62, 0.22, 0.9))
+		draw_colored_polygon(PackedVector2Array([Vector2(-2.5, 3), Vector2(0, -5 * vacille), Vector2(2.5, 3), Vector2(0, 6)]), Color(1.0, 0.95, 0.7, 0.95))
+
+
+## Le premier plan : des masses sombres, hors de la bande nette (donc floues), qui donnent la profondeur.
+class PremierPlan:
+	extends Node2D
+
+	static func hasard(x: int, y: int) -> float:
+		return float(absi((x * 73856093) ^ (y * 19349663)) % 1000) / 1000.0
+
+	func _init() -> void:
+		var plat := CanvasItemMaterial.new()
+		plat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+		material = plat
+
+	func _draw() -> void:
+		var nuit := Color(0.045, 0.04, 0.085)
+		draw_rect(Rect2(-420, -200, 452, HAUTEUR + 440), nuit)
+		draw_rect(Rect2(32, -200, 10, HAUTEUR + 440), Color(nuit, 0.55))
+		draw_rect(Rect2(-420, HAUTEUR - 34, LARGEUR + 840, 300), nuit)
+		for i in range(9):
+			var x := -60.0 + i * 78.0 + hasard(i, 5) * 30.0
+			var large := 40.0 + hasard(i, 23) * 50.0
+			var haute := 12.0 + hasard(i, 41) * 26.0
+			draw_colored_polygon(PackedVector2Array([Vector2(x, HAUTEUR - 32), Vector2(x + large * 0.2, HAUTEUR - 32 - haute), Vector2(x + large * 0.75, HAUTEUR - 32 - haute * 0.8), Vector2(x + large, HAUTEUR - 32)]), nuit)
+		draw_colored_polygon(PackedVector2Array([Vector2(LARGEUR - 70, HAUTEUR - 30), Vector2(LARGEUR - 30, HAUTEUR - 74), Vector2(LARGEUR + 40, HAUTEUR - 92), Vector2(LARGEUR + 420, HAUTEUR - 60), Vector2(LARGEUR + 420, HAUTEUR - 30)]), nuit)
