@@ -54,6 +54,14 @@ var _flash := 0.0
 var _secousse := 0.0
 ## Des nombres qui montent et s'effacent : [texte, couleur, âge].
 var _flottants: Array = []
+## Les animations dessinées du personnage (null : le dessin provisoire), celle qui joue et depuis quand.
+var anime: PersoAnime = null
+var animation := PersoAnime.REPOS
+var _anim_t := 0.0
+## L'élan d'un dessin provisoire qui agit : un pas vers l'adversaire, et retour.
+var _elan := 0.0
+## Le rythme de toutes les animations du combat : la résolution l'accélère quand on touche l'écran.
+static var rythme := 1.0
 
 
 static func make(p_id: String, p_sprite: String, p_nom: String, p_pixel: float, p_allie: bool) -> UnitView:
@@ -64,16 +72,23 @@ static func make(p_id: String, p_sprite: String, p_nom: String, p_pixel: float, 
 	v.pixel = p_pixel
 	v.allie = p_allie
 	v._phase = float(p_id.hash() % 100) * 0.07
-	var cote := p_pixel * PixelSprites.GRID
+	v.anime = PersoAnime.pour(p_sprite)
+	v._anim_t = v._phase
+	var cote := v.cote_sprite()
 	v.custom_minimum_size = Vector2(maxf(cote, 3.0 * PASTILLE + 20.0), cote + 22.0 + PASTILLE + 8.0)
 	v.size = v.custom_minimum_size
 	v.mouse_filter = Control.MOUSE_FILTER_STOP
 	return v
 
 
+## Le côté du sprite : celui de ses images dessinées (à l'échelle 1, pixel pour pixel), sinon la grille provisoire.
+func cote_sprite() -> float:
+	return float(anime.taille.x) if anime != null else pixel * PixelSprites.GRID
+
+
 ## La place du sprite (en haut, centré) et celle de la plaque, dans la vue.
 func rect_sprite() -> Rect2:
-	var cote := pixel * PixelSprites.GRID
+	var cote := cote_sprite()
 	return Rect2(Vector2((size.x - cote) / 2.0, 0.0), Vector2(cote, cote))
 
 
@@ -90,6 +105,60 @@ func secouer() -> void:
 	_secousse = 1.0
 
 
+## Joue une animation dessinée (rien pour un dessin provisoire) ; rend sa durée en secondes.
+func jouer_anim(nom: String) -> float:
+	if anime == null or not anime.animations.has(nom):
+		return 0.0
+	animation = nom
+	_anim_t = 0.0
+	return anime.duree(nom)
+
+
+## Il agit. `attaque` : sur un ennemi ; `cle` : c'est sa Clé. Un personnage dessiné joue son tir (chargé pour une
+## Clé), un dessin provisoire fait un pas vers l'adversaire. Rend {duree, depart, fleche, animation} : la durée du
+## geste, l'instant où le coup part, et s'il part une flèche.
+func agir(cle: bool, attaque: bool) -> Dictionary:
+	if anime != null and attaque:
+		var nom := "tir_charge" if cle and anime.animations.has("tir_charge") else "tir"
+		if anime.animations.has(nom):
+			var d := jouer_anim(nom)
+			var part := anime.instant_fleche(nom)
+			return {"duree": d, "depart": maxf(0.0, part), "fleche": part >= 0.0, "animation": nom}
+	_elan = 1.0
+	return {"duree": 0.34, "depart": 0.16, "fleche": false, "animation": ""}
+
+
+## Il encaisse un coup : l'éclair, la secousse, et son animation « touché » s'il en a une.
+func subir() -> void:
+	flash()
+	secouer()
+	if anime != null and not ko and animation in [PersoAnime.REPOS, "touche"]:
+		jouer_anim("touche")
+
+
+## Il tombe : son animation de mort, tenue sur la dernière image.
+func tomber() -> void:
+	if ko and animation == "mort":
+		return
+	ko = true
+	jouer_anim("mort")
+
+
+## Il fête la victoire ; rend la durée de la fête.
+func feter() -> float:
+	return 0.0 if ko else jouer_anim("victoire")
+
+
+## La pointe de sa flèche au moment où elle part, dans les coordonnées du parent (un ennemi regarde à gauche).
+func point_fleche(nom: String) -> Vector2:
+	if anime == null or not anime.animations.has(nom):
+		return centre()
+	var rs := rect_sprite()
+	var encoche := anime.depart_fleche(nom)
+	var x := encoche.x + (float(anime.fleche.get_width()) if anime.fleche != null else 0.0)
+	return position + rs.position + Vector2(x if allie else rs.size.x - x, encoche.y + 1.0)
+
+
 func flottant(texte: String, couleur: Color) -> void:
 	_flottants.append([texte, couleur, 0.0 - 0.18 * float(_flottants.size())])
 
@@ -98,6 +167,19 @@ func _process(delta: float) -> void:
 	_t += delta
 	_flash = maxf(0.0, _flash - delta * 3.0)
 	_secousse = maxf(0.0, _secousse - delta * 4.0)
+	_anim_t += delta * rythme
+	_elan = maxf(0.0, _elan - delta * rythme * 3.0)
+	if anime != null:
+		if ko and animation != "mort":
+			# Déjà à terre quand on arrive : la dernière image de la mort.
+			animation = "mort"
+			_anim_t = 99.0
+		elif not ko and animation == "mort":
+			animation = PersoAnime.REPOS
+			_anim_t = 0.0
+		elif animation != PersoAnime.REPOS and not animation in PersoAnime.TENUES and anime.finie(animation, _anim_t):
+			animation = PersoAnime.REPOS
+			_anim_t = 0.0
 	for f in _flottants:
 		f[2] += delta
 	_flottants = _flottants.filter(func(f): return f[2] < 1.4)
@@ -134,8 +216,9 @@ func _draw() -> void:
 	var rs := rect_sprite()
 	var dx := sin(_t * 40.0) * 6.0 * _secousse
 	var souffle := 0.0 if ko else roundf(sin(_t * 2.2 + _phase) * 1.2) * 2.0
-	# Ombre au sol.
-	draw_set_transform(Vector2(rs.get_center().x, rs.end.y - 2.0), 0.0, Vector2(1.0, 0.25))
+	var elan := sin(PI * _elan) * 16.0 * (1.0 if allie else -1.0)
+	# Ombre au sol (les pieds d'un personnage dessiné sont un peu au-dessus du bas de son image).
+	draw_set_transform(Vector2(rs.get_center().x, rs.end.y - (rs.size.y * 0.055 if anime != null else 2.0)), 0.0, Vector2(1.0, 0.25))
 	draw_circle(Vector2.ZERO, rs.size.x * 0.32, Color(0, 0, 0, 0.35))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var pouls := 0.5 + 0.5 * sin(_t * 5.0)
@@ -148,9 +231,19 @@ func _draw() -> void:
 	if cible_ennemie or cible_alliee:
 		_anneau(rs.get_center(), rs.size.x * 0.56, OR if cible_ennemie else TEAL)
 	var teinte := TEAL if allie else ROUGE
-	PixelSprites.draw(self, sprite, rs.position + Vector2(dx, souffle + (rs.size.y * 0.35 if ko else 0.0)), pixel, teinte, not allie, ko)
-	if _flash > 0.0:
-		draw_rect(rs, Color(1, 1, 1, 0.45 * _flash))
+	if anime != null:
+		# Les images dessinées : pixel pour pixel, retournées pour un ennemi, blanchies par un coup.
+		var ou := Rect2(rs.position + Vector2(dx, 0.0), rs.size)
+		if not allie:
+			# Un miroir autour du milieu de l'image.
+			draw_set_transform(Vector2(2.0 * ou.position.x + ou.size.x, 0.0), 0.0, Vector2(-1.0, 1.0))
+		var clair := Color.WHITE.lerp(Color(3.0, 3.0, 3.0), _flash * 0.7)
+		draw_texture_rect_region(anime.animations[animation]["texture"], ou, anime.source(animation, anime.image(animation, _anim_t)), clair)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	else:
+		PixelSprites.draw(self, sprite, rs.position + Vector2(dx + elan, souffle + (rs.size.y * 0.35 if ko else 0.0)), pixel, teinte, not allie, ko)
+		if _flash > 0.0:
+			draw_rect(rs, Color(1, 1, 1, 0.45 * _flash))
 	if cle_prete and not ko:
 		# L'étiquette au-dessus de la tête.
 		var texte_cle := "CLÉ PRÊTE"
@@ -216,7 +309,11 @@ func _draw() -> void:
 		if f[2] < 0.0:
 			continue
 		var a := 1.0 - clampf(f[2] / 1.4, 0.0, 1.0)
-		var pos := rs.get_center() + Vector2(-20.0, -rs.size.y * 0.3 - f[2] * 40.0)
+		# Centré sur le personnage, sans sortir de l'arène (un monstre au bord droit).
+		var large := police.get_string_size(str(f[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+		var arene_l := (get_parent() as Control).size.x if get_parent() is Control else 540.0
+		var gauche := clampf(rs.get_center().x - large / 2.0, 4.0 - position.x, maxf(4.0 - position.x, arene_l - large - 4.0 - position.x))
+		var pos := Vector2(gauche, rs.get_center().y - rs.size.y * 0.3 - f[2] * 40.0)
 		draw_string(police, pos + Vector2(2, 2), str(f[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(0, 0, 0, a))
 		draw_string(police, pos, str(f[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(f[1], a))
 

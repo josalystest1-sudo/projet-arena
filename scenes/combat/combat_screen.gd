@@ -26,18 +26,20 @@ const SURFACE := Color("1c1a28")
 const SURFACE_HAUTE := Color("262337")
 ## L'ordre des cases : la rangée du haut (voies 3, 4, 5), puis celle du bas (moyeu, voies 1, 2).
 const ORDRE_CASES := [3, 4, 5, 0, 1, 2]
-## Les places des deux trios dans l'arène (fractions de sa largeur et de sa hauteur) et la taille de leur pixel : le
-## joueur au milieu et devant, ses Échos de part et d'autre ; de même en face (ou un acolyte, dans un ancien duo).
-const PLACES := {"a1": [0.50, 0.75, 7.5], "a2": [0.20, 0.66, 6.0], "a3": [0.80, 0.66, 6.0],
-	"b1": [0.50, 0.26, 6.5], "b2": [0.20, 0.17, 6.0], "b3": [0.80, 0.17, 6.0]}
-## À la Tour, les places des monstres selon leur nombre, le plus gros d'abord (au centre, devant).
+## Les places des deux trios dans l'arène (fractions de sa largeur et de sa hauteur) et la taille de leur pixel. Le
+## combat se voit **de profil** (29 novembre 2026 : les personnages dessinés sont de profil) : ton trio à gauche,
+## tourné vers la droite, le joueur au milieu et devant, ses Échos derrière lui, au-dessus et en dessous ; l'adversaire
+## à droite, en miroir.
+const PLACES := {"a1": [0.34, 0.50, 7.5], "a2": [0.15, 0.24, 6.0], "a3": [0.15, 0.78, 6.0],
+	"b1": [0.66, 0.50, 6.5], "b2": [0.85, 0.24, 6.0], "b3": [0.85, 0.78, 6.0]}
+## À la Tour, les places des monstres selon leur nombre, le plus gros d'abord (devant : à gauche, au milieu).
 const PLACES_MONSTRES := {
-	1: [[0.50, 0.24]],
-	2: [[0.32, 0.22], [0.68, 0.22]],
-	3: [[0.50, 0.26], [0.18, 0.17], [0.82, 0.17]],
-	4: [[0.35, 0.34], [0.65, 0.34], [0.20, 0.13], [0.80, 0.13]],
-	5: [[0.50, 0.34], [0.20, 0.30], [0.80, 0.30], [0.35, 0.11], [0.65, 0.11]],
-	6: [[0.20, 0.34], [0.50, 0.34], [0.80, 0.34], [0.20, 0.11], [0.50, 0.11], [0.80, 0.11]]}
+	1: [[0.72, 0.50]],
+	2: [[0.68, 0.30], [0.80, 0.72]],
+	3: [[0.66, 0.50], [0.86, 0.24], [0.86, 0.78]],
+	4: [[0.64, 0.30], [0.64, 0.72], [0.87, 0.20], [0.87, 0.62]],
+	5: [[0.64, 0.50], [0.64, 0.20], [0.64, 0.80], [0.87, 0.35], [0.87, 0.66]],
+	6: [[0.64, 0.50], [0.64, 0.20], [0.64, 0.80], [0.87, 0.50], [0.87, 0.20], [0.87, 0.80]]}
 
 var app: ArenaApp
 var e: EtatCombat
@@ -220,13 +222,14 @@ func _placer() -> void:
 func _draw() -> void:
 	# Le ciel et le sol de l'arène.
 	draw_rect(Rect2(Vector2.ZERO, size), NUIT)
-	var haut_sol := arene.position.y + arene.size.y * 0.35
+	# Vu de profil : un mur au fond, puis le sol jusqu'en bas.
+	var haut_sol := arene.position.y + arene.size.y * 0.14
 	for i in range(12):
 		var t := float(i) / 12.0
 		draw_rect(Rect2(0, t * haut_sol, size.x, haut_sol / 12.0 + 1.0), NUIT.lerp(Color("2a2140"), t * 0.8))
-	draw_rect(Rect2(0, haut_sol, size.x, size.y - haut_sol), Color("1a1726"))
+	draw_rect(Rect2(0, haut_sol, size.x, size.y - haut_sol), Color("2a2538"))
 	draw_set_transform(Vector2(size.x * 0.5, haut_sol + (size.y - HUD_H - haut_sol) * 0.55), 0.0, Vector2(1.0, 0.32))
-	draw_circle(Vector2.ZERO, size.x * 0.62, Color("221d33"))
+	draw_circle(Vector2.ZERO, size.x * 0.62, Color("353046"))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	draw_rect(Rect2(0, size.y - HUD_H - 6, size.x, HUD_H + 6), Color(NUIT, 0.92))
 	draw_line(Vector2(0, size.y - HUD_H - 6), Vector2(size.x, size.y - HUD_H - 6), Color("3a3650"), 1.0)
@@ -981,6 +984,15 @@ func _on_quitter() -> void:
 func _fin() -> void:
 	phase = "fin"
 	lbl_chrono.text = ""
+	# Les vainqueurs dessinés fêtent la victoire avant l'écran de fin.
+	var fete := 0.0
+	for id in e.ordre:
+		if e.vainqueur != "" and e.camp(id) == e.vainqueur and e.vivant(id):
+			fete = maxf(fete, (vues[id] as UnitView).feter())
+	if fete > 0.0:
+		await get_tree().create_timer(minf(fete + 0.6, 2.0)).timeout
+		if not is_inside_tree():
+			return
 	var options := {"etat": e, "noms": noms, "trace": trace, "synergies": synergies, "parts": parts, "classe": classe, "guerre": guerre}
 	if tour != null:
 		options["tour"] = tour
