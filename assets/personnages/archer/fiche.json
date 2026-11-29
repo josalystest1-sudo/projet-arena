@@ -1,9 +1,10 @@
 {
 	"nom": "Archer",
 	"classe": "archer",
-	"taille": [160, 160],
+	"taille": [128, 128],
 	"style": "Highly detailed dark-fantasy pixel art in the spirit of Blasphemous and Dead Cells: hand-placed shading with four to five tones per material, strong warm rim light from the upper right, deep cool shadows, selective dark outline, a crisp readable silhouette, clean hard pixels with no blur and no anti-aliasing.",
 	"description": "Full-body sprite of a fantasy archer for a 2D side-view battle game, seen in strict profile, facing right, standing in a ready guard stance: feet apart, knees slightly bent, weight on the back leg, a dark wooden recurve longbow with gold tips held low in the forward hand, the other hand resting near the quiver. A lean male ranger wearing a deep forest-green hooded cloak with a torn hem, a worn brown leather cuirass and bracers, dark trousers, tall laced boots, a leather quiver of red-fletched arrows on his back and a scarf over his chin; his face is half in shadow under the hood. The whole character is visible from the top of the hood to the soles of the boots, centred, with the feet near the bottom edge. No ground, no scenery, no text, transparent background.",
+	"candidats": ["base_1129-0135_1.png", "base_1129-0135_2.png", "base_1129-0135_3.png", "base_1129-0135_4.png"],
 	"animations": [
 		{"id": "garde", "nom": "Garde", "images": 8, "boucle": true, "action": "idle guard stance, slow breathing, the cloak sways gently, the bow stays low and ready"},
 		{"id": "tir", "nom": "Tir basique", "images": 8, "boucle": false, "action": "quickly draws an arrow from the quiver, nocks it, pulls the bowstring and looses a fast shot to the right, then returns to guard"},

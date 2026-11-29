@@ -2,19 +2,23 @@
 """Le lien avec PixelLab (https://www.pixellab.ai), le service qui dessine le pixel art du jeu.
 
     python tools/pixellab.py solde
+    python tools/pixellab.py devis archer
     python tools/pixellab.py sprite archer [--graine 7] [--essai]
 
 La clé du compte se lit dans la variable d'environnement PIXELLAB_SECRET, et nulle part ailleurs : elle n'est jamais
 écrite dans un fichier, ni affichée. Chaque lot commence par lire le solde et l'affiche ; il s'arrête si le solde est vide.
 
 `sprite <perso>` lit assets/personnages/<perso>/fiche.json (taille, style, description) et demande le sprite de base :
-à 160 pixels, PixelLab rend quatre candidats d'un coup, rangés dans assets/personnages/<perso>/candidats/. Celui que
-Gautier choisit devient assets/personnages/<perso>/base.png. `--essai` montre la demande sans rien dépenser.
+de 86 à 170 pixels, PixelLab rend quatre candidats d'un coup, rangés dans assets/personnages/<perso>/candidats/. Celui
+que Gautier choisit devient assets/personnages/<perso>/base.png. `--essai` montre la demande sans rien dépenser.
+`devis <perso>` dit ce que coûteront le sprite et chaque animation, en générations, sans rien dépenser. Un lot plus
+cher que le solde n'est pas lancé.
 """
 import argparse
 import base64
 import io
 import json
+import math
 import os
 import sys
 import time
@@ -28,8 +32,28 @@ ATTENTE_MAX = 600  # secondes pour une génération
 PAS = 5
 
 
+# Le barème de la génération « Pro » (documentation de PixelLab, novembre 2026) : pour un côté jusqu'à N pixels,
+# le prix de la demande en générations et le nombre de candidats rendus. Le prix ne monte pas avec la taille.
+BAREME_SPRITE = [(32, 10, 64), (35, 15, 49), (41, 15, 36), (42, 15, 25), (50, 10, 25), (64, 10, 16), (84, 15, 9),
+                 (85, 15, 16), (128, 10, 4), (170, 15, 4), (256, 10, 1), (341, 15, 1), (512, 25, 1)]
+PIXELS_PAR_GENERATION = 65536  # une animation : largeur × hauteur × images ÷ 65 536, arrondi au-dessus
+
+
 class Erreur(Exception):
     pass
+
+
+def prix_sprite(taille):
+    """(générations, candidats) pour un sprite de base de cette taille."""
+    cote = max(int(taille[0]), int(taille[1]))
+    for limite, prix, candidats in BAREME_SPRITE:
+        if cote <= limite:
+            return prix, candidats
+    raise Erreur("Un sprite de %d pixels dépasse ce que PixelLab sait dessiner (512)." % cote)
+
+
+def prix_animation(taille, images):
+    return int(math.ceil(int(taille[0]) * int(taille[1]) * int(images) / float(PIXELS_PAR_GENERATION)))
 
 
 def cle():
@@ -77,11 +101,15 @@ def texte_solde(s):
         s["generations"], s["total"], s["plan"], s["usd"])
 
 
-def verifier_solde(lot):
+def verifier_solde(lot, prix=0):
     s = solde()
     print("Solde avant %s : %s." % (lot, texte_solde(s)))
     if s["generations"] <= 0 and s["usd"] <= 0:
         raise Erreur("Le solde est vide : rien n'est lancé.")
+    if prix and s["usd"] <= 0 and s["generations"] < prix:
+        raise Erreur("Ce lot coûte %d générations et il n'en reste que %g : rien n'est lancé." % (prix, s["generations"]))
+    if prix:
+        print("Ce lot coûtera %d générations (barème de PixelLab)." % prix)
     return s
 
 
@@ -170,7 +198,7 @@ def sprite(perso, graine, essai):
         print("Demande qui partirait (rien n'est dépensé) :")
         print(json.dumps(corps, ensure_ascii=False, indent=2))
         return
-    avant = verifier_solde("le sprite de base de « %s »" % f["nom"])
+    avant = verifier_solde("le sprite de base de « %s »" % f["nom"], prix_sprite(f["taille"])[0])
     r = appel("POST", "/generate-image-v2", corps)
     tache = r.get("background_job_id")
     if not tache:
@@ -192,11 +220,28 @@ def sprite(perso, graine, essai):
     print("Coût du lot : %s. Solde après : %s." % (cout(avant, apres), texte_solde(apres)))
 
 
+def devis(perso):
+    """Ce que coûtera le banc d'essai d'un personnage, sans rien dépenser."""
+    f = fiche(perso)
+    prix, candidats = prix_sprite(f["taille"])
+    print("%s, %d × %d pixels :" % (f["nom"], f["taille"][0], f["taille"][1]))
+    print("  sprite de base : %d générations pour %d candidat(s)" % (prix, candidats))
+    total = prix
+    for a in f.get("animations", []):
+        p = prix_animation(f["taille"], a["images"])
+        total += p
+        print("  %s (%d images) : %d" % (a["nom"], a["images"], p))
+    print("  total, sans rien refaire : %d générations" % total)
+    return total
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description="Le lien avec PixelLab.")
     sous = p.add_subparsers(dest="commande", required=True)
     sous.add_parser("solde", help="lire le solde du compte")
+    d = sous.add_parser("devis", help="ce que coûtera le banc d'essai d'un personnage")
+    d.add_argument("perso")
     s = sous.add_parser("sprite", help="le sprite de base d'un personnage (quatre candidats)")
     s.add_argument("perso")
     s.add_argument("--graine", type=int, default=None)
@@ -205,6 +250,8 @@ def main():
     try:
         if a.commande == "solde":
             print("Solde : %s." % texte_solde(solde()))
+        elif a.commande == "devis":
+            devis(a.perso)
         elif a.commande == "sprite":
             sprite(a.perso, a.graine, a.essai)
     except Erreur as e:

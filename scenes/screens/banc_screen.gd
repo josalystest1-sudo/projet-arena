@@ -1,5 +1,6 @@
 ## Le banc d'essai graphique (docs/VISION.md § 4.2 : un personnage complet comme preuve avant la série). Un personnage
-## dessiné par PixelLab (assets/personnages/<perso>/base.png, sinon le dessin provisoire du jeu) est posé dans une salle
+## dessiné par PixelLab (assets/personnages/<perso>/base.png une fois choisi, puis les candidats de la fiche, qu'un
+## bouton fait défiler ; sans rien de tout cela, le dessin provisoire du jeu) est posé dans une salle
 ## de pierre éclairée « façon Octopath » : une lumière chaude qu'on déplace au doigt, un clair de lune froid, l'ombre
 ## portée du personnage sur le sol, un relief calculé sur le sprite (la lumière accroche ses bords), de la poussière
 ## dans l'air, et un flou de profondeur en haut et en bas de l'image. Options : {perso: "archer"}.
@@ -7,6 +8,7 @@ extends Control
 
 const FICHE := "res://assets/personnages/%s/fiche.json"
 const BASE := "res://assets/personnages/%s/base.png"
+const CANDIDAT := "res://assets/personnages/%s/candidats/%s"
 ## La scène, en pixels du monde (un pixel du monde = un pixel du sprite).
 const LARGEUR := 540.0
 const HAUTEUR := 600.0
@@ -50,6 +52,11 @@ var app: ArenaApp
 var perso := "archer"
 var fiche: Dictionary = {}
 var vrai_sprite := false
+## Ce qu'on peut montrer : {nom, image}. Le sprite retenu d'abord, puis les candidats de la fiche.
+var images: Array[Dictionary] = []
+var montre := 0
+var etat: Label
+var bouton_candidat: Button
 var cadre: SubViewportContainer
 var monde: SubViewport
 var camera: Camera2D
@@ -83,7 +90,8 @@ func setup(p_app: ArenaApp, options: Dictionary) -> void:
 	var textes := VBoxContainer.new()
 	textes.add_theme_constant_override("separation", 6)
 	bas.add_child(textes)
-	textes.add_child(UiKit.label(_texte_etat(), 15, Color.WHITE if vrai_sprite else UiKit.ORANGE, false))
+	etat = UiKit.label("", 15, Color.WHITE if vrai_sprite else UiKit.ORANGE, false)
+	textes.add_child(etat)
 	textes.add_child(UiKit.label("Glisse le doigt sur la scène pour déplacer la lumière : l'ombre et le relief suivent.", 15, UiKit.SOFT, false))
 	var boutons := HBoxContainer.new()
 	boutons.add_theme_constant_override("separation", 8)
@@ -91,10 +99,15 @@ func setup(p_app: ArenaApp, options: Dictionary) -> void:
 	bouton_vue = UiKit.button("", _changer_vue, 50, 18)
 	bouton_vue.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	boutons.add_child(bouton_vue)
+	if images.size() > 1:
+		bouton_candidat = UiKit.button("Suivant (%d/%d)" % [montre + 1, images.size()], _suivant, 50, 18)
+		bouton_candidat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		boutons.add_child(bouton_candidat)
 	var retour := UiKit.button("Retour", func(): app.show_screen("settings"), 50, 18)
 	retour.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	boutons.add_child(retour)
 	_cadrer()
+	etat.text = _texte_etat()
 
 
 func _nom() -> String:
@@ -117,7 +130,7 @@ func _texte_etat() -> String:
 		animations.append(str(a["nom"]).to_lower())
 	var suite := "" if animations.is_empty() else " Animations à venir, après ton accord sur le sprite : %s." % ", ".join(animations)
 	if vrai_sprite:
-		return "Sprite de base dessiné par PixelLab." + suite
+		return "%s, dessiné par PixelLab." % str(images[montre]["nom"]) + suite
 	return "Dessin provisoire : le sprite de PixelLab n'est pas encore produit." + suite
 
 
@@ -230,56 +243,89 @@ func _ajoute() -> CanvasItemMaterial:
 
 
 func _poser_personnage() -> void:
-	var image := _image_du_personnage()
-	var utile := image.get_used_rect()
-	pieds_image = Vector2(utile.position.x + utile.size.x / 2.0, utile.end.y)
-	hauteur_sprite = float(utile.size.y)
-	var couleur := ImageTexture.create_from_image(image)
-
+	_charger_images()
 	contact = Polygon2D.new()
-	var tour := PackedVector2Array()
-	for i in range(20):
-		var a := TAU * i / 20.0
-		tour.append(Vector2(cos(a) * utile.size.x * 0.42, sin(a) * 7.0))
-	contact.polygon = tour
 	contact.color = Color(0, 0, 0, 0.5)
 	contact.position = PIEDS
 	monde.add_child(contact)
 	# L'ombre portée : la silhouette couchée sur le sol, à l'opposé de la lumière ; trois couches pour un bord doux.
 	for i in range(3):
 		var o := Sprite2D.new()
-		o.texture = couleur
 		o.centered = false
-		o.offset = -pieds_image
 		o.modulate = Color(0.02, 0.02, 0.06, 0.20)
 		var plat := CanvasItemMaterial.new()
 		plat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 		o.material = plat
 		monde.add_child(o)
 		ombres.append(o)
+	sprite = Sprite2D.new()
+	sprite.centered = false
+	sprite.position = PIEDS
+	monde.add_child(sprite)
+	montrer(0)
 
+
+## Le sprite retenu s'il existe, puis les candidats de la fiche ; sinon le dessin provisoire du jeu, agrandi huit fois.
+func _charger_images() -> void:
+	images.clear()
+	var retenu := _lire_image(BASE % perso)
+	if retenu != null:
+		images.append({"nom": "Sprite retenu", "image": retenu})
+	var fichiers: Array = fiche.get("candidats", [])
+	for i in range(fichiers.size()):
+		var lue := _lire_image(CANDIDAT % [perso, str(fichiers[i])])
+		if lue != null:
+			images.append({"nom": "Candidat %d sur %d" % [i + 1, fichiers.size()], "image": lue})
+	vrai_sprite = not images.is_empty()
+	if images.is_empty():
+		images.append({"nom": "Dessin provisoire", "image": provisoire(str(fiche.get("classe", perso)))})
+
+
+func _lire_image(chemin: String) -> Image:
+	if not ResourceLoader.exists(chemin):
+		return null
+	var texture := load(chemin) as Texture2D
+	if texture == null:
+		return null
+	var lue := texture.get_image()
+	lue.convert(Image.FORMAT_RGBA8)
+	return lue
+
+
+## Montre l'image numéro i : le sprite, son relief, son ombre et son ombre de contact.
+func montrer(i: int) -> void:
+	montre = posmod(i, images.size())
+	var image: Image = images[montre]["image"]
+	var utile := image.get_used_rect()
+	pieds_image = Vector2(utile.position.x + utile.size.x / 2.0, utile.end.y)
+	hauteur_sprite = float(utile.size.y)
+	var couleur := ImageTexture.create_from_image(image)
+	var tour := PackedVector2Array()
+	for k in range(20):
+		var a := TAU * k / 20.0
+		tour.append(Vector2(cos(a) * utile.size.x * 0.42, sin(a) * 7.0))
+	contact.polygon = tour
+	for o in ombres:
+		o.texture = couleur
+		o.offset = -pieds_image
 	var relief := CanvasTexture.new()
 	relief.diffuse_texture = couleur
 	relief.normal_texture = ImageTexture.create_from_image(relief_de(image))
-	sprite = Sprite2D.new()
 	sprite.texture = relief
-	sprite.centered = false
 	sprite.offset = -pieds_image
-	sprite.position = PIEDS
-	monde.add_child(sprite)
+	if lumiere != null:
+		_suivre_lumiere()
+	if bouton_vue != null:
+		_cadrer()
+	if etat != null:
+		etat.text = _texte_etat()
+	if bouton_candidat != null:
+		bouton_candidat.text = "Suivant (%d/%d)" % [montre + 1, images.size()]
 
 
-## Le sprite de PixelLab s'il existe ; sinon le dessin provisoire du jeu, agrandi huit fois.
-func _image_du_personnage() -> Image:
-	var chemin := BASE % perso
-	if ResourceLoader.exists(chemin):
-		var texture := load(chemin) as Texture2D
-		if texture != null:
-			vrai_sprite = true
-			var lue := texture.get_image()
-			lue.convert(Image.FORMAT_RGBA8)
-			return lue
-	return provisoire(str(fiche.get("classe", perso)))
+func _suivant() -> void:
+	app.sfx.play("clic")
+	montrer(montre + 1)
 
 
 static func provisoire(classe: String) -> Image:
