@@ -3,6 +3,7 @@
 
     python tools/pixellab.py solde
     python tools/pixellab.py devis archer
+    python tools/pixellab.py animer archer [garde tir …] [--refaire] [--essai]
     python tools/pixellab.py sprite archer [--graine 7] [--essai]
 
 La clé du compte se lit dans la variable d'environnement PIXELLAB_SECRET, et nulle part ailleurs : elle n'est jamais
@@ -11,6 +12,9 @@ La clé du compte se lit dans la variable d'environnement PIXELLAB_SECRET, et nu
 `sprite <perso>` lit assets/personnages/<perso>/fiche.json (taille, style, description) et demande le sprite de base :
 de 86 à 170 pixels, PixelLab rend quatre candidats d'un coup, rangés dans assets/personnages/<perso>/candidats/. Celui
 que Gautier choisit devient assets/personnages/<perso>/base.png. `--essai` montre la demande sans rien dépenser.
+`animer <perso>` demande les animations de la fiche (toutes celles qui manquent, ou celles qu'on nomme), une par lot,
+à partir de base.png : une bande d'images dans assets/personnages/<perso>/anim/<id>.png et sa carte de relief
+<id>_relief.png (calculée ici, il faut Pillow). Une animation marquée « retour » finit sur la pose de départ.
 `devis <perso>` dit ce que coûteront le sprite et chaque animation, en générations, sans rien dépenser. Un lot plus
 cher que le solde n'est pas lancé.
 """
@@ -235,6 +239,118 @@ def devis(perso):
     return total
 
 
+def relief(image):
+    """La carte de relief d'un sprite (le même calcul que le banc d'essai, scenes/screens/banc_screen.gd) : la
+    silhouette est bombée, les zones claires ressortent un peu. Rend une image RGBA de la même taille."""
+    from PIL import Image
+    l, h = image.size
+    px = image.convert("RGBA").load()
+    rayon = 6
+    dedans = [[rayon if px[x, y][3] > 127 else 0 for x in range(l)] for y in range(h)]
+    for _ in range(rayon):
+        for y in range(h):
+            ligne = dedans[y]
+            for x in range(l):
+                if ligne[x] == 0:
+                    continue
+                bas = min(ligne[x - 1] if x > 0 else 0, ligne[x + 1] if x < l - 1 else 0,
+                          dedans[y - 1][x] if y > 0 else 0, dedans[y + 1][x] if y < h - 1 else 0, rayon)
+                if bas + 1 < ligne[x]:
+                    ligne[x] = bas + 1
+    haut = [[0.0] * l for _ in range(h)]
+    for y in range(h):
+        for x in range(l):
+            if dedans[y][x] > 0:
+                r, g, b, _a = px[x, y]
+                clair = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
+                haut[y][x] = math.sqrt(dedans[y][x] / float(rayon)) * 0.75 + clair * 0.25
+    carte = Image.new("RGBA", (l, h), (128, 128, 255, 0))
+    sortie = carte.load()
+    force = 2.2
+    for y in range(h):
+        for x in range(l):
+            if dedans[y][x] == 0:
+                continue
+            gauche = haut[y][x - 1] if x > 0 else 0.0
+            droite = haut[y][x + 1] if x < l - 1 else 0.0
+            dessus = haut[y - 1][x] if y > 0 else 0.0
+            dessous = haut[y + 1][x] if y < h - 1 else 0.0
+            nx, ny, nz = (gauche - droite) * force, (dessous - dessus) * force, 1.0
+            n = math.sqrt(nx * nx + ny * ny + nz * nz)
+            sortie[x, y] = (int(round((nx / n * 0.5 + 0.5) * 255)), int(round((ny / n * 0.5 + 0.5) * 255)),
+                            int(round((nz / n * 0.5 + 0.5) * 255)), 255)
+    return carte
+
+
+def bande(pngs, taille):
+    """Les images d'une animation côte à côte, dans l'ordre : une bande de n × largeur."""
+    from PIL import Image
+    l, h = int(taille[0]), int(taille[1])
+    resultat = Image.new("RGBA", (l * len(pngs), h), (0, 0, 0, 0))
+    for i, png in enumerate(pngs):
+        im = Image.open(io.BytesIO(png)).convert("RGBA")
+        if im.size != (l, h):
+            raise Erreur("Une image de l'animation fait %s au lieu de %s." % (im.size, (l, h)))
+        resultat.paste(im, (i * l, 0))
+    return resultat
+
+
+def animer(perso, ids, refaire, essai):
+    """Les animations d'un personnage, une par lot : le solde est lu avant chacune. La première image est base.png."""
+    from PIL import Image
+    f = fiche(perso)
+    dossier = os.path.join(RACINE, "assets", "personnages", perso)
+    chemin_base = os.path.join(dossier, "base.png")
+    if not os.path.exists(chemin_base):
+        raise Erreur("Pas de sprite de base pour « %s » : %s manque (le candidat choisi par Gautier)." % (perso, chemin_base))
+    with open(chemin_base, "rb") as b:
+        depart = {"type": "base64", "base64": base64.b64encode(b.read()).decode("ascii"), "format": "png"}
+    connues = [a["id"] for a in f.get("animations", [])]
+    for i in ids:
+        if i not in connues:
+            raise Erreur("« %s » n'est pas une animation de la fiche (%s)." % (i, ", ".join(connues)))
+    os.makedirs(os.path.join(dossier, "anim"), exist_ok=True)
+    for a in f.get("animations", []):
+        if ids and a["id"] not in ids:
+            continue
+        sortie = os.path.join(dossier, "anim", a["id"] + ".png")
+        if os.path.exists(sortie) and not refaire and a["id"] not in ids:
+            print("« %s » existe déjà : rien à faire." % a["nom"])
+            continue
+        corps = {"first_frame": depart, "action": a["action"], "frame_count": int(a["images"]), "no_background": True}
+        if a.get("retour"):
+            corps["last_frame"] = depart
+        if a.get("enrichir"):
+            corps["enhance_prompt"] = True  # PixelLab détaille le mouvement avant de dessiner (0,05 génération)
+        prix = prix_animation(f["taille"], a["images"])
+        if essai:
+            montre = dict(corps, first_frame="<base.png>")
+            if "last_frame" in montre:
+                montre["last_frame"] = "<base.png>"
+            print("« %s », %d générations, demande qui partirait : %s" % (a["nom"], prix, json.dumps(montre, ensure_ascii=False)))
+            continue
+        avant = verifier_solde("l'animation « %s »" % a["nom"], prix)
+        r = appel("POST", "/animate-with-text-v3", corps)
+        tache = r.get("background_job_id")
+        if not tache:
+            raise Erreur("Réponse inattendue : %s" % json.dumps(forme(r), ensure_ascii=False))
+        print("Animation lancée (%s)." % tache)
+        reponse = attendre(tache)
+        pngs = images(reponse)
+        if not pngs:
+            raise Erreur("Aucune image dans la réponse : %s" % json.dumps(forme(reponse), ensure_ascii=False)[:800])
+        couleur = bande(pngs, f["taille"])
+        couleur.save(sortie)
+        l = int(f["taille"][0])
+        cartes = Image.new("RGBA", couleur.size, (128, 128, 255, 0))
+        for k in range(len(pngs)):
+            cartes.paste(relief(couleur.crop((k * l, 0, (k + 1) * l, couleur.size[1]))), (k * l, 0))
+        cartes.save(os.path.join(dossier, "anim", a["id"] + "_relief.png"))
+        apres = solde()
+        print("  %d images : %s" % (len(pngs), os.path.relpath(sortie, RACINE).replace(os.sep, "/")))
+        print("  Coût du lot : %s. Solde après : %s." % (cout(avant, apres), texte_solde(apres)))
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description="Le lien avec PixelLab.")
@@ -246,12 +362,19 @@ def main():
     s.add_argument("perso")
     s.add_argument("--graine", type=int, default=None)
     s.add_argument("--essai", action="store_true", help="montrer la demande sans rien dépenser")
+    an = sous.add_parser("animer", help="les animations d'un personnage, à partir de base.png")
+    an.add_argument("perso")
+    an.add_argument("ids", nargs="*", help="les animations à faire (par défaut : celles qui manquent)")
+    an.add_argument("--refaire", action="store_true", help="refaire aussi celles qui existent")
+    an.add_argument("--essai", action="store_true", help="montrer les demandes sans rien dépenser")
     a = p.parse_args()
     try:
         if a.commande == "solde":
             print("Solde : %s." % texte_solde(solde()))
         elif a.commande == "devis":
             devis(a.perso)
+        elif a.commande == "animer":
+            animer(a.perso, a.ids, a.refaire, a.essai)
         elif a.commande == "sprite":
             sprite(a.perso, a.graine, a.essai)
     except Erreur as e:

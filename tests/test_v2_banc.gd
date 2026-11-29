@@ -37,6 +37,32 @@ func test_fiche_de_l_archer() -> void:
 		assert_eq(Vector2i(texture.get_size()), Vector2i(largeur, hauteur), "%s : à la taille de la fiche" % fichier)
 
 
+func test_animations_de_l_archer() -> void:
+	var fiche: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Banc.FICHE % "archer"))
+	var largeur := int(fiche["taille"][0])
+	var hauteur := int(fiche["taille"][1])
+	assert_true(ResourceLoader.exists(Banc.BASE % "archer"), "le sprite retenu existe")
+	assert_eq(Vector2i((load(Banc.BASE % "archer") as Texture2D).get_size()), Vector2i(largeur, hauteur), "à la taille de la fiche")
+	for a in fiche["animations"]:
+		var id := str(a["id"])
+		assert_true(ResourceLoader.exists(Banc.ANIMATION % ["archer", id]), "%s : la bande d'images existe" % id)
+		assert_true(ResourceLoader.exists(Banc.RELIEF % ["archer", id]), "%s : son relief existe" % id)
+		var bande := load(Banc.ANIMATION % ["archer", id]) as Texture2D
+		var relief := load(Banc.RELIEF % ["archer", id]) as Texture2D
+		assert_eq(bande.get_height(), hauteur, "%s : la hauteur de la fiche" % id)
+		assert_eq(bande.get_width() % largeur, 0, "%s : un nombre entier d'images" % id)
+		# PixelLab rend la pose de départ puis les images demandées.
+		assert_eq(bande.get_width() / largeur, int(a["images"]) + 1, "%s : la pose puis ses images" % id)
+		assert_eq(relief.get_size(), bande.get_size(), "%s : un relief par image" % id)
+	# Le pas des images : une boucle saute sa dernière image, une animation simple tient la dernière puis recommence.
+	assert_eq(Banc.image_au_temps(0.0, 9, true), 0, "une boucle part de la première image")
+	assert_eq(Banc.image_au_temps(0.75, 9, true), 7, "elle avance de dix images par seconde")
+	assert_eq(Banc.image_au_temps(0.85, 9, true), 0, "et revient au début sans rejouer la dernière")
+	assert_eq(Banc.image_au_temps(0.85, 9, false), 8, "une animation simple va jusqu'à sa dernière image")
+	assert_eq(Banc.image_au_temps(1.5, 9, false), 8, "elle la tient un instant")
+	assert_eq(Banc.image_au_temps(1.85, 9, false), 0, "puis recommence")
+
+
 func test_ecran_du_banc() -> void:
 	assert_true(App.SCREENS.has("banc"), "l'écran du banc d'essai existe")
 
