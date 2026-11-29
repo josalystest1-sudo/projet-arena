@@ -48,15 +48,15 @@ Pourquoi : avec des rôles d'équipe, un joueur dépend d'autres joueurs, qui ma
 - **[Proposé]** Des résistances aux altérations portées par l'équipement (gel, sommeil, étourdissement), à trouver ou à acheter.
 - **[Proposé]** Viser 6 à 10 manches par combat. Attaque de base en touchant directement l'adversaire. Décompte discret avant l'arrivée de l'ultime.
 - **[Proposé]** Les monstres suivent une suite d'actions fixe et lisible plutôt qu'une IA qui décide.
-- **[Ouvert]** Temps écoulé en PvP : action aléatoire (idée de Gautier) ou attaque de base (proposition de Claude).
-- **[Ouvert]** Moment exact où l'ultime devient disponible.
+- **[Décidé le 29/11 au soir]** Temps écoulé en PvP : le joueur fait son attaque de base.
+- **[Décidé le 29/11 au soir]** L'ultime se charge par une barre : elle monte quand on inflige des dégâts avec une compétence et quand on en reçoit ; les altérations sans dégâts ne la font pas monter ; chacun voit la barre de tout le monde. Mots de Gautier : « Une barre qui se charche quand on lance une comptetence et quand on se fait attaquer, tout le monde peux voir la barre d'ultime de tout le monde. (seul les degat font augmenter la barre d'ult, pas les alterations sans domages) » Cela remplace « disponible après quelques manches » et le « décompte discret » proposé plus haut. L'ultime reste lançable une seule fois par combat, sauf avis contraire de Gautier à la relecture de la spécification.
 
 ## 4. Les classes
 
 - **[Décidé]** Les 10 classes de base sont conservées, toutes combattantes, avec le même budget total réparti autrement. Exemple de Gautier : le prêtre se soigne en frappant ; ce qu'il perd en dégâts, il le regagne en vie.
 - **[Décidé]** Un avantage d'un personnage sur un autre est accepté, à condition qu'il ne soit pas fixé par la classe. On peut être fort contre un prêtre et faible contre un autre.
 - **[Proposé]** Cible de simulation : aucune classe ne domine une autre en moyenne (autour de 50 %), alors que deux personnages précis peuvent avoir un écart net.
-- **[Proposé]** Répartition de départ, à valider :
+- **[Décidé le 29/11 au soir]** Répartition validée par Gautier :
 
 | Classe | Sa façon de tuer |
 | --- | --- |
@@ -83,7 +83,7 @@ Pourquoi : avec des rôles d'équipe, un joueur dépend d'autres joueurs, qui ma
 - **[Décidé]** Pas de changement de classe en cas de regret. Un objet rare, vendable, permet de remplacer une compétence.
 - **[Décidé]** Grimoires de donjon : classes rares, épiques, légendaires hors des 10 lignées, pas plus fortes mais aux sorts uniques et aux animations très travaillées.
 - **[Proposé]** Un gabarit de kit par classe (minimum garanti par type de sort). Un budget de puissance identique pour toutes les variantes, vérifié par simulation.
-- **[Ouvert]** Niveau d'évolution : 30 dans le code, 35 annoncé le 29/11.
+- **[Décidé le 29/11 au soir]** Niveau d'évolution : 35 (35 niveaux en classe de base, 35 en classe améliorée, plafond 70).
 
 ## 6. Contenu solo
 
@@ -168,3 +168,16 @@ Au fil du développement :
 - Format du jeu à plusieurs et des guerres une fois le duel validé.
 - Économie et monétisation, non traitées le 29/11.
 - StreetKeep : en parallèle ou en pause.
+
+## 12. Réponses de Gautier aux questions d'avant l'étape 3 (29 novembre au soir, session Claude Code)
+
+Posées une à la fois, la recommandation en premier.
+
+1. Les trois classes de preuve : **Guerrier, Archer, Prêtre**.
+2. La répartition des dix façons de tuer du § 4 : **validée**.
+3. L'évolution : **au niveau 35**.
+4. Le chrono du duel contre un joueur : **15 secondes**. Temps écoulé : **l'attaque de base**.
+5. L'ultime : **une barre** qui se charge quand on inflige des dégâts avec une compétence et quand on en reçoit, **visible de tous** ; les altérations sans dégâts ne la chargent pas. « Une barre qui se charche quand on lance une comptetence et quand on se fait attaquer, tout le monde peux voir la barre d'ultime de tout le monde. (seul les degat font augmenter la barre d'ult, pas les alterations sans domages) »
+6. Un duel contre la copie d'un personnage pilotée par le jeu, quand aucun joueur n'est en ligne : **acceptable**.
+
+À préciser dans la spécification (étape 3), puis à faire relire par Gautier : ce que chaque coup donne à la barre, si les dégâts d'une altération (une brûlure qui ronge) la chargent, et si l'ultime reste limité à une fois par combat une fois la barre pleine.
